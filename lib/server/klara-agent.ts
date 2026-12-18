@@ -340,10 +340,32 @@ export async function runKlara(input: KlaraInput, emit: (event: KlaraEvent) => v
       }
     };
 
-    emit({ type: "phase", phase: "plan", label: "Klara is planning" });
-    const prompt = usingImage
-      ? `${SYSTEM}\n\nThe user shared a PHOTO of the letter (attached). Step 0: transcribe the German text faithfully and call submit_transcription with it. Then follow the plan from read_letter on.`
-      : SYSTEM;
+    let prompt: string;
+    if (usingImage) {
+      emit({ type: "phase", phase: "plan", label: "Klara is planning" });
+      prompt = `${SYSTEM}\n\nThe user shared a PHOTO of the letter (attached). Step 0: transcribe the German text faithfully and call submit_transcription with it. Then follow the plan from read_letter on.`;
+    } else {
+      // Klartext's deterministic tools run locally first (instant), so Grok starts with the facts
+      // and spends its turns on research and action. They still appear as steps in the timeline.
+      emit({ type: "phase", phase: "plan", label: "Klartext's local tools prepare the facts" });
+      const ctx = { toolCallId: "local" };
+      const readResult = await customTools.read_letter.execute({}, ctx);
+      const senderResult = await customTools.check_sender.execute({}, ctx);
+      emit({ type: "phase", phase: "act", label: "Klara (Grok) is researching and acting" });
+      prompt = `${SYSTEM}
+
+Klartext's local tools already ran read_letter and check_sender; their results are below. Do not call them again.
+FAST PLAN (be quick, use parallel tool calls):
+- Turn 1: call lookup_official_source for the one best page.
+- Turn 2: call set_deadline (if an absolute date is printed), add_checklist and draft_reply together in the same turn.
+- Turn 3: return the final JSON object.
+
+read_letter result:
+${JSON.stringify(readResult)}
+
+check_sender result:
+${JSON.stringify(senderResult)}`;
+    }
     const first = await pump(await agent.send(
       usingImage ? { text: prompt, images: [{ data: input.image!.data, mimeType: input.image!.mimeType }] } : { text: prompt },
       { limits: { maxSteps: 10, maxOutputTokens: 6000 }, outputSchema: OUTPUT_SCHEMA as unknown as Record<string, never> },
