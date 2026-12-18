@@ -39,7 +39,7 @@ try {
   await button("Create case").click();
   await expect(page.getByText("Will you serve alcohol?")).toBeVisible();
   await button("No").click();
-  await expect(page.getByText("Will you serve alcohol?")).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Will you use premises open to customers?"})).toBeVisible();
 
   await nav().getByRole("button", { name: "My cases" }).click();
   await page.getByRole("button", { name: /Resident parking permit.*Bürgeramt/ }).first().click();

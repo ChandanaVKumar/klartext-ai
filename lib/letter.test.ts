@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CaseAgent } from "./agent";
-import { quoteOnPage, readLetter } from "./letter";
+import { explicitDeadline, quoteOnPage, readLetter } from "./letter";
 import { SHIELD_SAMPLES } from "./shield/findings";
 
 describe("document analysis", () => {
@@ -55,4 +55,19 @@ describe("document analysis", () => {
     expect(reading.uncertainties.join(" ")).toMatch(/More than one explicit date/);
     expect(reading.relativeDeadlines[0]).toMatch(/14 Tagen/);
   });
+});
+
+it("recognizes an employment certificate request without confusing the issue date with its deadline", () => {
+  const text = "Beispiel-Krankenkasse\nDatum: 18.12.2026\nBitte reichen Sie bis zum 15.01.2027 eine Beschäftigungsbescheinigung ein.";
+  expect(readLetter(text).requestedDocuments).toContain("Beschäftigungsbescheinigung");
+  expect(explicitDeadline(text)).toBe("2027-01-15");
+});
+
+
+it("identifies the requested income documents in an insurer letter", () => {
+  const text = "Techniker Krankenkasse\nBitte reichen Sie bis zum 15.01.2027 den ausgefüllten Fragebogen und alle Seiten Ihres Einkommensteuerbescheids ein.";
+  const reading = readLetter(text);
+  expect(reading.kindHint).toBe("health");
+  expect(reading.requestedDocuments).toEqual(expect.arrayContaining(["Fragebogen", "Einkommensteuerbescheid"]));
+  expect(explicitDeadline(text)).toBe("2027-01-15");
 });

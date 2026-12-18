@@ -42,15 +42,17 @@ function cleanup() {
 }
 
 export function voiceStatus() {
+  const configured = process.env.AMTLY_ENABLE_VOICE === "1" && ["MAZED_API_KEY", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"].every(key => Boolean(process.env[key]));
   return {
     live: false,
-    mode: "simulated" as const,
-    configured: false,
+    mode: configured ? "local-companion" as const : "simulated" as const,
+    configured,
     verified: false,
     provider: "percept-1" as const,
     transport: "livekit" as const,
     callback: false,
-    reason: "Private workspace. Guided text keeps your answers away from voice models.",
+    callUrl: configured ? "http://127.0.0.1:4190/" : null,
+    reason: configured ? "Local audio/video companion configured. Its page checks availability and starts only with explicit media consent." : "Voice is disabled. Guided text is available without model requests.",
   };
 }
 

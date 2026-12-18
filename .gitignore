@@ -47,3 +47,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Local usage ledger, lock and generated browser bundle
+/voice/.local/
+/voice/web/node_modules/
+
+/.local/
+
+# Local document rendering intermediates
+/tmp/pdfs/
+/output/pdf/

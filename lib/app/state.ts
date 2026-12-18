@@ -1,4 +1,5 @@
 import type { CaseFile, CaseRecord, CaseStatus, ContactPreference, Receipt, Snapshot } from "../domain";
+import { contextFor, nextInterviewQuestion } from "../interview";
 import { CaseAgent, type AgentStartInput } from "../agent";
 import { makeId, stamp } from "../ids";
 import { makeGuidedCase } from "../intake";
@@ -85,7 +86,7 @@ export function changeCity(snapshot: Snapshot, id: string, city: string): Snapsh
     formation: nextPlan.formation,
     steps: nextPlan.steps,
     checklist: nextPlan.checklist,
-    completedStepIds: nextPlan.completedStepIds,
+    completedStepIds: [],
     files: record.files.filter((file) => !file.boundToCity || file.boundToCity === city),
     coverageNote: links ? undefined : `${city} uses the federal service page and the region selector.`,
     explanation: links ? `Local ${city} links replace the previous city pack.` : `No reviewed municipal pack for ${city}.`,
@@ -151,7 +152,7 @@ export function setReply(snapshot: Snapshot, id: string, reply: string, contact?
 }
 
 export function approveExport(snapshot: Snapshot, id: string, name: string): Snapshot {
-  return update(snapshot, id, (record) => record.shieldPaused || record.stale || !name.trim() ? record : ({
+  return update(snapshot, id, (record) => nextInterviewQuestion(record) || (contextFor(record) && !record.city) || record.shieldPaused || record.stale || !name.trim() ? record : ({
     ...record,
     revision: record.revision + 1,
     updatedAt: stamp(),
@@ -332,6 +333,11 @@ function formationPlan(record: CaseRecord, patch: { municipality?: string; alcoh
 
 function planForCity(record: CaseRecord, city: string) {
   if (record.kind === "formation" || record.formation) return formationPlan(record, { municipality: city });
+  if (record.kind === "vehicle") return {
+    steps: [], checklist: [{id:"vehicle-city-review",label:"Recheck the vehicle route and documents with the new municipality"}], completedStepIds: [],
+    office: `${city} vehicle registration authority`, title: record.title, formation: undefined,
+    coverageNote: "Previous municipal vehicle steps were cleared. Reconfirm the task answers against the new authority before applying.", fixture: false as const,
+  };
   if (record.kind === "move" || record.kind === "passport") {
     try {
       const goal = matchGoal(record.sourceText);

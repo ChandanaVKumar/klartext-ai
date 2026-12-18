@@ -123,7 +123,7 @@ export function stepsFor(
           ? "The current answers make this step inapplicable."
           : state === "unknown"
             ? "A required fact is still unknown."
-            : `Applies because ${record.appliesWhen.join(" and ")}.`,
+            : "This step matches the activity and operating details provided so far. Review the authority’s exact requirements.",
       bucket,
       conditions: record.appliesWhen,
       prerequisites: record.dependencies,
@@ -167,7 +167,7 @@ const CITY = /\b(Berlin|Hamburg|Munich|München|Cologne|Köln|Frankfurt|Dresden|
 
 export function planFromText(text: string): { record: CaseRecord; question: ReturnType<typeof nextQuestion> } | null {
   const lower = text.toLowerCase();
-  const formation = /café|cafe|gewerbe|consulting|freelancer|softwareberatung|unternehmen|gründ/.test(lower);
+  const formation = /start.*business|start.*company|open.*business|open.*company|café|cafe|gewerbe|consulting|freelancer|softwareberatung|unternehmen|gründ/.test(lower);
   if (!formation) return null;
   const cityMatch = text.match(CITY);
   const cityRaw = cityMatch?.[1];
@@ -197,7 +197,7 @@ export function planFromText(text: string): { record: CaseRecord; question: Retu
   const record: CaseRecord = {
     id,
     revision: 1,
-    title: activity === "cafe" ? `Café formation in ${city ?? "an unstated city"}` : "Consulting formation",
+    title: activity === "cafe" ? `Café formation in ${city ?? "an unstated city"}` : activity === "consulting" ? "Consulting formation" : "Business formation",
     office: city ? `Municipality of ${city}` : "Municipality not chosen",
     kind: "formation",
     status: "action",
@@ -259,7 +259,7 @@ export function recomputeFormation(record: CaseRecord, patch: Partial<FormationA
     title:
       formation.activity === "consulting"
         ? `Consulting formation in ${formation.municipality ?? "an unstated city"}`
-        : `Café formation in ${formation.municipality ?? "an unstated city"}`,
+        : `${formation.activity === "cafe" ? "Café" : "Business"} formation in ${formation.municipality ?? "an unstated city"}`,
   };
 }
 

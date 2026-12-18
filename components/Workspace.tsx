@@ -8,7 +8,7 @@ import { formatDayMonth } from "@/lib/ids";
 import { PERMIT_LETTER } from "@/lib/app/seed";
 import { loadSnapshot, saveSnapshot } from "@/lib/app/persist";
 import { caseFromReviewedText, childCase, deleteCase, linkChild, restoreSeed, searchCases, setStatus } from "@/lib/app/state";
-import { voiceAvailability } from "@/lib/app/remote";
+import { ProfileLedger } from "./ContextInterview";
 import { searchServices } from "@/lib/service";
 import { readLocalDocument, type ExtractedPage } from "@/lib/pdf-intake";
 import { BerlinArt, Mark } from "./Artwork";
@@ -28,7 +28,6 @@ export function Workspace() {
   const [reading, setReading] = useState(false);
   const [intakeError, setIntakeError] = useState("");
   const intakeVersion = useRef(0);
-  const [voiceNote, setVoiceNote] = useState("");
   const [catalogueQuery, setCatalogueQuery] = useState("residence");
   const [catalogueHits, setCatalogueHits] = useState<{ id: string; titleDe: string; titleEn: string; mode: string }[]>([]);
   const queue = useRef(Promise.resolve());
@@ -99,7 +98,7 @@ export function Workspace() {
                 <div className="hero-actions">
                   <button className="btn-primary" type="button" onClick={() => { intakeVersion.current++; setReading(false); setIntakeError(""); setDraft(""); setPages([]); setDialog("scan"); }}>Scan a letter</button>
                   <button className="btn-secondary" type="button" onClick={() => { setDraft(""); setDialog("task"); }}>Describe a task</button>
-                  <button className="btn-secondary" type="button" onClick={() => { setVoiceNote(""); setDialog("call"); }}>Call Amtly</button>
+                  <button className="btn-secondary" type="button" onClick={() => { setDialog("call"); }}>Call Amtly</button>
                 </div>
               </div>
             </section>
@@ -242,15 +241,12 @@ export function Workspace() {
         {dialog === "call" && (
           <div className="stack">
             <h2>Call Amtly</h2>
-            <p className="mode-fixture">Choose a guided task to continue in text. Amtly currently keeps microphone access disabled.</p>
-            {["I am moving to Berlin", "Renew my German passport in Dresden", "I need a birth certificate", "Wohngeld change"].map((choice) => (
-              <button key={choice} className="btn-quiet" type="button" onClick={() => { setDraft(choice); setDialog("task"); }}>{choice}</button>
-            ))}
-            <button className="btn-primary" type="button" onClick={async () => {
-              const availability = await voiceAvailability();
-              setVoiceNote(availability.reason);
-            }}>Check voice status</button>
-            {voiceNote && <p role="status">{voiceNote}</p>}
+            <p className="kicker">Powered by Mazed Percept-1</p>
+            <h3>A conversation with eyes on the letter</h3>
+            <p>Talk through a move, a business or a vehicle task. Turn on camera or share a selected screen to discuss a fictional letter together.</p>
+            <p className="banner">Microphone and any shared video go directly to Mazed. Local PDF privacy protection does not mask a live video feed. Use a sample or cover personal details first.</p>
+            <a className="btn-primary" href="http://127.0.0.1:4190/?context=letter" target="_blank" rel="noreferrer">Open voice & visual assistant ↗</a>
+            <p className="muted">English · Two minutes per call · No automatic restart · Requires the local voice companion. No Grok request is made.</p>
           </div>
         )}
         {dialog === "settings" && (
@@ -260,6 +256,7 @@ export function Workspace() {
             <label className="field">Display name
               <input value={current.settings.displayName} onChange={(event) => commit({ ...current, settings: { ...current.settings, displayName: event.target.value } })} />
             </label>
+            <ProfileLedger snapshot={current} commit={commit} />
             <button className="btn-quiet" type="button" onClick={() => commit(restoreSeed(current))}>Restore seed data</button>
             <button className="btn-primary" type="submit">Close</button>
           </form>

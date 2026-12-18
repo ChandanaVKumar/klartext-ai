@@ -69,7 +69,7 @@ export function matchGoal(text: string): GoalMatch {
   if (/passport|reisepass/.test(lower)) {
     return { procedureId: "99085001012004", title: "Reisepass", confidence: city ? "exact" : "unclear", city, kind: "passport" };
   }
-  if (/vehicle record|fahrzeugakte|kfz|zulassungsbescheinigung/.test(lower)) {
+  if (/buy.*car|buying.*car|bought.*car|car registration|auto kaufen|autokauf|vehicle record|fahrzeugakte|kfz|zulassungsbescheinigung/.test(lower)) {
     return { procedureId: "99900900906952", title: "Fahrzeugdaten", confidence: "exact", city, kind: "vehicle" };
   }
   if (/wohngeld|housing benefit/.test(lower)) {
@@ -78,7 +78,7 @@ export function matchGoal(text: string): GoalMatch {
   if (/birth certificate|geburtsurkunde/.test(lower)) {
     return { title: "Geburtsurkunde", confidence: "unclear", city, kind: "birth" };
   }
-  if (/café|cafe|consulting|gründ|gewerbe/.test(lower)) {
+  if (/start.*business|start.*company|open.*business|open.*company|café|cafe|consulting|gründ|gewerbe/.test(lower)) {
     return { title: "Business formation", confidence: "unclear", city, kind: "formation" };
   }
   return { title: "Search the federal catalogue", confidence: "unclear", city, kind: "search" };

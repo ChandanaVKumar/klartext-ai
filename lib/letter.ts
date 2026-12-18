@@ -101,6 +101,12 @@ export function readLetter(text: string): LetterRead {
     }
   }
   if (/Antwortblatt/i.test(text)) requestedDocuments.push("Antwortblatt");
+  for (const name of ["Beschäftigungsbescheinigung", "Immatrikulationsbescheinigung", "Wohnungsgeberbestätigung", "Versicherungsbescheinigung", "Fragebogen", "Einkommensteuerbescheid"]) {
+    if (text.toLocaleLowerCase("de").includes(name.toLocaleLowerCase("de"))) {
+      requestedDocuments.push(name);
+      snippets.push({ label: "document", quote: text.match(new RegExp(name, "i"))![0] });
+    }
+  }
 
   const payments = [...text.matchAll(/\b\d{1,3}(?:\.\d{3})*,\d{2}\s*(?:EUR|€)\b/g)].map((match) => match[0]);
   for (const payment of payments) snippets.push({ label: "payment", quote: payment });

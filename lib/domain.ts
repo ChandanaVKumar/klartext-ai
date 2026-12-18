@@ -193,6 +193,7 @@ export interface CaseRecord {
   events: CaseEvent[];
   activity: ActivityTrace[];
   formation?: FormationAnswers;
+  interview?: { answers: Record<string, string> };
   shieldPaused?: boolean;
   verificationDraft?: string;
   signature?: SignatureReport;
@@ -214,6 +215,7 @@ export interface Snapshot {
   cases: CaseRecord[];
   settings: Settings;
   appliedEventIds: string[];
+  profile?: { facts: { key: string; value: string; confirmedAt: string; sourceCaseId: string }[] };
   deletedAccountAt?: string;
 }
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { CaseRecord, ContactPreference, Snapshot } from "@/lib/domain";
 import { STATUS_LABEL } from "@/lib/domain";
 import { makeId, stamp } from "@/lib/ids";
-import { approveExport, attachFile, changeCity, confirmReceipt, copyFile, setAlcohol, setReply, toggleStep } from "@/lib/app/state";
+import { approveExport, attachFile, changeCity, confirmReceipt, copyFile, setReply, toggleStep } from "@/lib/app/state";
 import { buildAnswerSheet, buildCalendar, buildReplyPdf, downloadBytes, draftReply } from "@/lib/app/exports";
 import { fetchGuidance, requestPrivateAnalysis } from "@/lib/app/remote";
 import { preparePrivateAnalysis } from "@/lib/app/private-analysis";
@@ -14,6 +14,10 @@ import { MOVE_CITIES } from "@/lib/app/places";
 import { plateVerdict } from "@/lib/app/plates";
 import { readLocalDocument } from "@/lib/pdf-intake";
 import { compareFollowUp, readReceipt, receiptFromDraft } from "@/lib/receipts";
+
+import { SourceRefresh } from "./SourceRefresh";
+import { ContextInterview } from "./ContextInterview";
+import { contextFor, nextInterviewQuestion } from "@/lib/interview";
 
 export function CaseView({
   record,
@@ -41,7 +45,8 @@ export function CaseView({
   const receiptMatches = Boolean(parsedReceipt?.caseReference && parsedReceipt.caseReference === record.reference && parsedReceipt.timestamp);
   const children = snapshot.cases.filter((item) => item.parentCaseId === record.id);
   const parent = snapshot.cases.find((item) => item.id === record.parentCaseId);
-  const approved = Boolean(record.approval) && !record.shieldPaused && !record.stale;
+  const needsContext = Boolean(nextInterviewQuestion(record)) || Boolean(contextFor(record) && !record.city);
+  const approved = !needsContext && Boolean(record.approval) && !record.shieldPaused && !record.stale;
 
   async function onFile(file: File) {
     let text: string;
@@ -136,11 +141,13 @@ export function CaseView({
             {record.evidence.map((item) => <blockquote key={item.id}>{item.page ? `Page ${item.page} · ` : ""}{item.quote}</blockquote>)}
           </details>}
         </section>
+        <ContextInterview record={record} snapshot={snapshot} commit={commit} />
         <section className="card">
-          <h3>Checklist</h3>
+          <h3>Checklist{needsContext ? " · provisional" : ""}</h3>
+          {needsContext && <p className="muted">Answer the context questions before confirming these steps.</p>}
           {record.checklist.map((item) => (
             <label key={item.id} className="row">
-              <input type="checkbox" checked={record.completedStepIds.includes(item.id)} onChange={() => commit(toggleStep(snapshot, record.id, item.id))} />
+              <input type="checkbox" disabled={needsContext} checked={record.completedStepIds.includes(item.id)} onChange={() => commit(toggleStep(snapshot, record.id, item.id))} />
               <span>{item.label}</span>
             </label>
           ))}
@@ -148,13 +155,6 @@ export function CaseView({
         {record.steps.length > 0 && (
           <section className="card">
             <h3>Roadmap</h3>
-            {record.formation && (
-              <div className="row">
-                <span>Will you serve alcohol?</span>
-                <button className="btn-quiet" type="button" onClick={() => commit(setAlcohol(snapshot, record.id, "yes"))}>Yes</button>
-                <button className="btn-quiet" type="button" onClick={() => commit(setAlcohol(snapshot, record.id, "no"))}>No</button>
-              </div>
-            )}
             <ul>
               {record.steps.filter((step) => step.bucket !== "not-applicable").map((step) => (
                 <li key={step.id}>
@@ -181,6 +181,7 @@ export function CaseView({
         </section>
         <section className="card">
           <h3>Official source</h3>
+          <SourceRefresh record={record} />
           {record.procedureId && (
             <button className="btn-quiet" type="button" onClick={async () => {
               const result = await fetchGuidance(record.procedureId!);
@@ -222,7 +223,7 @@ export function CaseView({
           <label className="row"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /> I reviewed this reply</label>
           <div className="row">
             <button className="btn-quiet" type="button" onClick={() => commit(setReply(snapshot, record.id, reply, contact))}>Save reply</button>
-            <button className="btn-primary" type="button" disabled={!confirmed || !name.trim() || record.shieldPaused || record.stale} onClick={() => commit(approveExport(setReply(snapshot, record.id, reply, contact), record.id, name))}>Approve export</button>
+            <button className="btn-primary" type="button" disabled={needsContext || !confirmed || !name.trim() || record.shieldPaused || record.stale} onClick={() => commit(approveExport(setReply(snapshot, record.id, reply, contact), record.id, name))}>Approve export</button>
             <button className="btn-quiet" type="button" disabled={!approved} onClick={exportReply}>Reply PDF</button>
             {record.kind === "permit" && <button className="btn-quiet" type="button" disabled={!approved} onClick={exportForm}>Answer sheet</button>}
             <button className="btn-quiet" type="button" disabled={!record.date} onClick={exportCalendar}>Calendar</button>
@@ -262,20 +263,30 @@ export function CaseView({
         </section>
       </div>
       <aside className="rail stack">
+        <section className="card visual-call-card">
+          <p className="kicker">Mazed Percept-1</p>
+          <h3>Talk it through. Show the letter.</h3>
+          <p>Ask a question aloud or share a fictional letter with the visual assistant. Sharing audio or video sends it to Mazed.</p>
+          <a className="btn-primary" href={`http://127.0.0.1:4190/?context=${record.kind === "formation" ? "formation" : record.kind === "move" ? "move" : record.kind === "vehicle" ? "vehicle" : "letter"}`} target="_blank" rel="noreferrer">Open voice & visual assistant ↗</a>
+          <p className="muted">English · explicit sharing · two-minute limit · local companion required. Calls do not automatically change your case.</p>
+        </section>
         <section className="card">
           <h3>Linked cases</h3>
           {parent && <button className="linkish" type="button" onClick={() => open(parent.id)}>{parent.title}</button>}
           {children.map((item) => <button key={item.id} className="linkish" type="button" onClick={() => open(item.id)}>{item.title}{item.stale ? " · stale" : ""}</button>)}
-          {record.city && (
+          {(record.city || contextFor(record)) && (
             <label className="field">City
-              <select value={record.city} onChange={(event) => commit(changeCity(snapshot, record.id, event.target.value))}>
+              <select value={record.city ?? ""} onChange={(event) => commit(changeCity(snapshot, record.id, event.target.value))}>
+                <option value="" disabled>Choose city</option>
                 {MOVE_CITIES.map((city) => <option key={city}>{city}</option>)}
                 <option>Dresden</option>
+                {record.city && ![...MOVE_CITIES, "Dresden"].includes(record.city) && <option>{record.city}</option>}
               </select>
             </label>
           )}
         </section>
         <section className="card">
+          {contextFor(record) && <label className="field">Other municipality<input placeholder="City name only" maxLength={60} onBlur={event => { const city = event.target.value.trim(); if (/^[\p{L} .()-]{2,60}$/u.test(city) && city !== record.city) void commit(changeCity(snapshot, record.id, city)); }} /></label>}
           <h3>Deadline</h3>
           <p>{record.date ?? "No due date"}</p>
         </section>
