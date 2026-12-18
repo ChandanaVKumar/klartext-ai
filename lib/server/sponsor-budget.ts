@@ -1,7 +1,7 @@
 import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 
-export const SPONSOR_LIMITS = { olostep: 100, apify: 0.5 } as const;
+export const SPONSOR_LIMITS = { olostep: 500, apify: 0.5 } as const; // Olostep: 500 of ~1,000,000 promo credits
 export type Sponsor = keyof typeof SPONSOR_LIMITS;
 interface Ledger { version: 1; reservations: { provider: Sponsor; amount: number; at: string }[] }
 export async function reserveSponsorBudget(provider: Sponsor, amount: number, directory = path.join(process.cwd(), ".local", "sponsor")) {

@@ -77,7 +77,7 @@ The call closes after two minutes. No other AI models are used in this call.
 def update(status):
     with mutex: state['status'] = status
 
-async def call(room_name, context, entry_id):
+async def call(room_name, context, entry_id, brief=''):
     client = api.LiveKitAPI(url=ENV['LIVEKIT_URL'], api_key=ENV['LIVEKIT_API_KEY'], api_secret=ENV['LIVEKIT_API_SECRET'])
     room, session = rtc.Room(), None
     deadline = time.monotonic() + 120
@@ -86,7 +86,7 @@ async def call(room_name, context, entry_id):
           .with_identity('amtly-companion-worker').with_ttl(datetime.timedelta(minutes=3))
           .with_grants(api.VideoGrants(room_join=True, room=room_name)).to_jwt())
         await asyncio.wait_for(room.connect(ENV['LIVEKIT_URL'], token), 15)
-        session = mazed.PerceptSession(instructions=BASE + CONTEXTS[context], voice='derek', greet=True,
+        session = mazed.PerceptSession(instructions=BASE + CONTEXTS[context] + (('\nCASE BRIEF from Klartext (masked; prepared by Klara, the Grok case agent; placeholders like [NAME_1] hide personal data, never guess them). Use it as the agreed plan, and say when what you see differs from it:\n' + brief) if brief else ''), voice='derek', greet=True,
             participant_identity='amtly-companion-caller', api_key=ENV['MAZED_API_KEY'],
             base_url='https://percept.mazed.ai', livekit_url=ENV['LIVEKIT_URL'],
             livekit_api_key=ENV['LIVEKIT_API_KEY'], livekit_api_secret=ENV['LIVEKIT_API_SECRET'])
@@ -160,6 +160,12 @@ class Handler(BaseHTTPRequestHandler):
         if path != '/start': return self.reply({},404)
         if not READY: return self.reply({'error':'Voice is disabled or not configured. No provider request was made.'},503)
         context = parse_qs(urlparse(self.path).query).get('context',['letter'])[0]
+        brief = ''
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if size > 4096: return self.reply({'error':'Brief too large.'},413)
+            if size: brief = str(json.loads(self.rfile.read(size)).get('brief',''))[:2500]
+        except (ValueError, TypeError, AttributeError): return self.reply({'error':'Malformed brief.'},400)
         if context not in CONTEXTS: return self.reply({'error':'Unsupported context.'},400)
         with mutex:
             if state['started'] and not state['ended']: return self.reply({'error':'A call is already active.'},409)
@@ -174,7 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         room_name = 'amtly-visual-' + secrets.token_hex(8)
         token = (api.AccessToken(ENV['LIVEKIT_API_KEY'],ENV['LIVEKIT_API_SECRET']).with_identity('amtly-companion-caller')
           .with_ttl(datetime.timedelta(minutes=3)).with_grants(api.VideoGrants(room_join=True,room=room_name,can_publish=True,can_subscribe=True)).to_jwt())
-        asyncio.run_coroutine_threadsafe(call(room_name,context,entry_id),loop)
+        asyncio.run_coroutine_threadsafe(call(room_name,context,entry_id,brief),loop)
         self.reply({'url':ENV['LIVEKIT_URL'],'token':token,'maxSeconds':120,'stopToken':active_token})
 
 if __name__ == '__main__':

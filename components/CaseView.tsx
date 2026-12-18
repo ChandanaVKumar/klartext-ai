@@ -19,7 +19,21 @@ import { contextFor, nextInterviewQuestion } from "@/lib/interview";
 import { SourceRefresh } from "./SourceRefresh";
 import { ContextInterview } from "./ContextInterview";
 import { VoiceCall } from "./VoiceCall";
+import { KlaraAgent } from "./KlaraAgent";
+import { maskLetter } from "@/lib/mask";
 import { DropZone, Empty, PanelHead, StatusMark, bucketMark, clock, daysUntil, monoDate, relativeDays } from "./ui";
+
+/** Masked brief for the voice agent: what Klara (or local review) concluded for this case. */
+function caseBrief(record: CaseRecord): string {
+  const lines = [
+    `Case: ${record.title} (${record.office ?? "unknown sender"})`,
+    record.explanation ? `Summary: ${record.explanation}` : "",
+    record.date ? `Deadline: ${record.date}` : "",
+    record.checklist.length ? `Plan: ${record.checklist.map((step, index) => `${index + 1}. ${step.label}`).join(" ")}` : "",
+    record.reply ? "A German reply has been drafted on the Reply tab." : "",
+  ].filter(Boolean).join("\n");
+  return maskLetter(lines).masked;
+}
 
 export const CASE_TABS = ["plan", "letter", "reply", "activity"] as const;
 export type CaseTab = (typeof CASE_TABS)[number];
@@ -210,7 +224,7 @@ export function CaseView({
             </div>
           )}
           {record.explanation && <p className="prose">{record.explanation}</p>}
-          <p className="mode-fixture"><ShieldCheck size={13} aria-hidden="true" />Shield and document review run locally. AI analysis receives only the categories you review.</p>
+          <p className="mode-fixture"><ShieldCheck size={13} aria-hidden="true" />Shield and masking run on this device. Klara (Grok) only sees the masked letter.</p>
         </header>
 
         {attention && <div className="mobile-only">{attentionCard}</div>}
@@ -250,6 +264,7 @@ export function CaseView({
         <div className="tab-panel" role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "plan" && (
             <>
+              {record.kind !== "formation" && record.sourceText?.trim() && <KlaraAgent record={record} snapshot={snapshot} commit={commit} notify={notify} />}
               <ContextInterview record={record} snapshot={snapshot} commit={commit} />
 
               <section className="panel steps" aria-labelledby="checklist">
@@ -521,7 +536,7 @@ export function CaseView({
         <div className="rail-block call-card">
           <span className="rail-label">Talk it through</span>
           <p className="muted small">Ask a question aloud, or turn on your camera or share your screen so Klara can see the letter. Audio and any shared video go to Mazed.</p>
-          <VoiceCall compact lockContext context={record.kind === "formation" ? "formation" : record.kind === "move" ? "move" : record.kind === "vehicle" ? "vehicle" : "letter"} />
+          <VoiceCall compact lockContext brief={caseBrief(record)} context={record.kind === "formation" ? "formation" : record.kind === "move" ? "move" : record.kind === "vehicle" ? "vehicle" : "letter"} />
         </div>
 
         <p className="faint small">Klara asks first. Nothing is signed, sent or submitted without your approval.</p>

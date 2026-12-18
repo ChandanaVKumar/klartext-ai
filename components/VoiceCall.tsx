@@ -43,12 +43,14 @@ function clock(seconds: number) {
  * In-app Mazed Percept-1 voice + vision call. The browser joins a LiveKit room minted
  * by the local companion; audio and any explicitly shared camera/screen go to Mazed.
  */
-export function VoiceCall({ context: initialContext = "letter", lockContext = false, compact = false, onPhaseChange }: {
+export function VoiceCall({ context: initialContext = "letter", lockContext = false, compact = false, onPhaseChange, brief }: {
   context?: CallContext;
   lockContext?: boolean;
   compact?: boolean;
   /** Lets a host (such as a dialog) avoid closing while a call is connecting or live. */
   onPhaseChange?: (phase: Phase) => void;
+  /** Masked case brief (Klara's plan) so the voice agent answers from the same plan. */
+  brief?: string;
 }) {
   const [context, setContext] = useState<CallContext>(initialContext);
   const [status, setStatus] = useState<CompanionStatus | null>(null);
@@ -136,7 +138,7 @@ export function VoiceCall({ context: initialContext = "letter", lockContext = fa
       const probe = await navigator.mediaDevices.getUserMedia({ audio: true });
       probe.getTracks().forEach((track) => track.stop());
       setMessage("Connecting to Percept-1…");
-      const { ok, data } = await api({ action: "start", context });
+      const { ok, data } = await api({ action: "start", context, ...(brief ? { brief: brief.slice(0, 2400) } : {}) });
       if (!ok) throw new Error(String(data.error ?? "Call unavailable."));
       stopToken.current = String(data.stopToken);
       endsAt.current = Date.now() + Number(data.maxSeconds ?? 120) * 1000;
@@ -208,7 +210,7 @@ export function VoiceCall({ context: initialContext = "letter", lockContext = fa
           </select>
         </label>
       )}
-      {lockContext && <p className="muted">Topic: {CONTEXT_LABEL[context]}</p>}
+      {lockContext && <p className="muted">Topic: {CONTEXT_LABEL[context]}{brief ? " · knows Klara's plan for this case" : ""}</p>}
 
       <video ref={preview} className="voice-call__preview" autoPlay playsInline muted hidden={!sharing} />
 

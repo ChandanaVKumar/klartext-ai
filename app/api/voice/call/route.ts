@@ -1,5 +1,6 @@
 import http from "node:http";
 import { assertSameOrigin } from "@/lib/server/origin";
+import { maskLetter } from "@/lib/mask";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,11 +47,14 @@ export async function GET() {
 export async function POST(request: Request) {
   const blocked = assertSameOrigin(request);
   if (blocked) return blocked;
-  const body = (await request.json().catch(() => null)) as { action?: string; context?: string; token?: string } | null;
+  const body = (await request.json().catch(() => null)) as { action?: string; context?: string; token?: string; brief?: string } | null;
   if (body?.action === "start") {
     const context = body.context ?? "letter";
     if (!CONTEXTS.has(context)) return Response.json({ error: "Unsupported context." }, { status: 400 });
-    return relay(`/start?context=${encodeURIComponent(context)}`, "POST");
+    if (body.brief !== undefined && (typeof body.brief !== "string" || body.brief.length > 2500)) return Response.json({ error: "Brief too long." }, { status: 400 });
+    // Defence in depth: the brief is masked again here before it can reach Mazed.
+    const brief = body.brief ? maskLetter(body.brief).masked : "";
+    return relay(`/start?context=${encodeURIComponent(context)}`, "POST", brief ? JSON.stringify({ brief }) : undefined);
   }
   if (body?.action === "stop") {
     if (typeof body.token !== "string" || body.token.length > 128) return Response.json({ error: "Malformed request." }, { status: 400 });

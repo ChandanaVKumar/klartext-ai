@@ -9,9 +9,9 @@ afterEach(async () => { vi.unstubAllEnvs(); vi.restoreAllMocks(); await Promise.
 async function directory(){const dir=await mkdtemp(path.join(tmpdir(),"amtly-budget-"));dirs.push(dir);return dir;}
 it("keeps reservations across callers and stops before exceeding the budget", async () => {
   const dir=await directory();
-  await reserveSponsorBudget("olostep",60,dir);
-  await expect(reserveSponsorBudget("olostep",41,dir)).rejects.toThrow("exhausted");
-  await reserveSponsorBudget("olostep",40,dir);
+  await reserveSponsorBudget("olostep",300,dir);
+  await expect(reserveSponsorBudget("olostep",201,dir)).rejects.toThrow("exhausted");
+  await reserveSponsorBudget("olostep",200,dir);
   await expect(reserveSponsorBudget("olostep",1,dir)).rejects.toThrow("exhausted");
   expect(JSON.parse(await readFile(path.join(dir,"budget.json"),"utf8")).reservations).toHaveLength(2);
 });

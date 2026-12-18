@@ -9,6 +9,10 @@ export const SOURCES = {
   "registration-federal": { title: "Federal residence registration", url: "https://verwaltung.bund.de/leistungsverzeichnis/de/leistung/99115005104001" },
   "registration-exceptions": { title: "BMG section 27", url: "https://www.gesetze-im-internet.de/bmg/__27.html" },
   "formation-federal": { title: "Federal service portal", url: "https://verwaltung.bund.de/" },
+  "health-income-tk": { title: "TK: proving income as a voluntary member", url: "https://www.tk.de/techniker/versicherung/gut-versichert-in-jeder-lebenslage/freiwillige-krankenversicherung-tk/einkommen-nachweisen-2006756" },
+  "health-contributions-federal": { title: "Federal portal: health insurance contributions for voluntary members", url: "https://verwaltung.bund.de/leistungsverzeichnis/DE/suche?query=freiwillige%20Krankenversicherung%20Beitrag" },
+  "tax-assessment-federal": { title: "Federal portal: income tax assessment and objections", url: "https://verwaltung.bund.de/leistungsverzeichnis/DE/suche?query=Einkommensteuer%20Einspruch" },
+  "tax-deadlines-law": { title: "Tax code §355 AO: one-month objection period", url: "https://www.gesetze-im-internet.de/ao_1977/__355.html" },
   "vehicle-federal": { title: "Federal vehicle service search", url: "https://verwaltung.bund.de/leistungsverzeichnis/DE/suche?query=Kraftfahrzeug%20Zulassung" },
 } as const;
 export const sourceRequest = z.object({ source: z.enum(Object.keys(SOURCES) as [keyof typeof SOURCES, ...(keyof typeof SOURCES)[]]), provider: z.enum(["olostep", "apify"]) }).strict();
