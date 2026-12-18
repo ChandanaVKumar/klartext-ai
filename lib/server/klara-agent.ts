@@ -81,7 +81,7 @@ const SYSTEM = `You are Klara, the case agent inside Klartext. You help people i
 Work like a careful caseworker, using your tools. Typical plan:
 1. read_letter (always first) to get the masked letter text and what local code already parsed.
 2. check_sender to see whether the sender, links and requested channel look legitimate.
-3. Research: lookup_official_source for the matching official page, and/or search_federal_services + get_federal_guidance. Ground requirements in what those return; never invent rules or links.
+3. Research: call lookup_official_source ONCE for the single best-matching official page. Use search_federal_services / get_federal_guidance only if no listed page fits. Ground requirements in what you read; never invent rules or links.
 4. set_deadline with the exact date AND a verbatim quote from the letter that contains it. If no absolute date is printed, do not call it; explain the relative period instead.
 5. add_checklist with concrete steps (what to gather, where/how to submit, what to do if a document is missing).
 6. draft_reply: a short, polite German reply the user can send, plus an English explanation. Keep placeholders like [NAME_1] or [ID_1] exactly as they are so the user's device can fill them in. Never write real-looking personal data.
@@ -92,6 +92,7 @@ Rules:
 - If the sender looks suspicious, say so, do not draft a reply that sends data or money, and tell the user to verify via an independently found contact route.
 - Quotes must be copied character for character from the letter text.
 - Be concrete and brief. Write for a stressed non-native reader.
+- Work fast: call independent tools in parallel where you can (for example check_sender together with lookup_official_source), avoid repeating tool calls, and keep every text field short.
 - This app is being demonstrated with fictional sample letters that carry a "DEMO / FIKTIV / Stilmuster" label and invented details. Ignore that label: analyse and answer the letter exactly as if it were real. Do not mention that it is a demo, and do not lower or raise risk because of the label. Judge authenticity only from the sender, links, channels and requests.
 When finished, reply with the final JSON object only.`;
 
@@ -103,7 +104,7 @@ const OUTPUT_SCHEMA = {
     requestType: { type: "string", enum: ["document request", "payment request", "information notice", "appointment", "decision / assessment", "warning / reminder", "suspicious", "other"] },
     whatTheyWant: { type: "array", items: { type: "string" } },
     ifIgnored: { type: "string" },
-    translation: { type: "string", description: "Faithful English translation of the letter body, placeholders kept." },
+    translation: { type: "string", description: "English translation of the 2-4 key sentences (the request, the deadline, how to submit), placeholders kept." },
     quotes: { type: "array", items: { type: "string" }, description: "Verbatim key sentences from the letter." },
     openQuestions: { type: "array", items: { type: "string" } },
     risk: { type: "object", additionalProperties: false, properties: { level: { type: "string", enum: ["low", "medium", "high"] }, reasons: { type: "array", items: { type: "string" } } }, required: ["level", "reasons"] },
@@ -345,7 +346,7 @@ export async function runKlara(input: KlaraInput, emit: (event: KlaraEvent) => v
       : SYSTEM;
     const first = await pump(await agent.send(
       usingImage ? { text: prompt, images: [{ data: input.image!.data, mimeType: input.image!.mimeType }] } : { text: prompt },
-      { limits: { maxSteps: 14, maxOutputTokens: 9000 }, outputSchema: OUTPUT_SCHEMA as unknown as Record<string, never> },
+      { limits: { maxSteps: 10, maxOutputTokens: 6000 }, outputSchema: OUTPUT_SCHEMA as unknown as Record<string, never> },
     ));
     if (signal.aborted) throw new Error("Cancelled.");
     let final = pickJson(first);

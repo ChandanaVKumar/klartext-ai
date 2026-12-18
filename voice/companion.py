@@ -86,7 +86,7 @@ async def call(room_name, context, entry_id, brief=''):
           .with_identity('amtly-companion-worker').with_ttl(datetime.timedelta(minutes=3))
           .with_grants(api.VideoGrants(room_join=True, room=room_name)).to_jwt())
         await asyncio.wait_for(room.connect(ENV['LIVEKIT_URL'], token), 15)
-        session = mazed.PerceptSession(instructions=BASE + CONTEXTS[context] + (('\nCASE BRIEF from Klartext (masked; prepared by Klara, the Grok case agent; placeholders like [NAME_1] hide personal data, never guess them). Use it as the agreed plan, and say when what you see differs from it:\n' + brief) if brief else ''), voice='derek', greet=True,
+        session = mazed.PerceptSession(instructions=BASE + CONTEXTS[context] + (('\nCASE BRIEF from Klartext (masked; prepared by Klara, the Grok case agent; placeholders like [NAME_1] hide personal data, never guess them). Use it as the agreed plan, and say when what you see differs from it:\n' + brief) if brief else ''), voice='sophie', greet=True,
             participant_identity='amtly-companion-caller', api_key=ENV['MAZED_API_KEY'],
             base_url='https://percept.mazed.ai', livekit_url=ENV['LIVEKIT_URL'],
             livekit_api_key=ENV['LIVEKIT_API_KEY'], livekit_api_secret=ENV['LIVEKIT_API_SECRET'])
