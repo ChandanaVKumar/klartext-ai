@@ -18,6 +18,7 @@ import { compareFollowUp, readReceipt, receiptFromDraft } from "@/lib/receipts";
 import { SourceRefresh } from "./SourceRefresh";
 import { ContextInterview } from "./ContextInterview";
 import { contextFor, nextInterviewQuestion } from "@/lib/interview";
+import { VoiceCall } from "./VoiceCall";
 
 export function CaseView({
   record,
@@ -266,9 +267,8 @@ export function CaseView({
         <section className="card visual-call-card">
           <p className="kicker">Mazed Percept-1</p>
           <h3>Talk it through. Show the letter.</h3>
-          <p>Ask a question aloud or share a fictional letter with the visual assistant. Sharing audio or video sends it to Mazed.</p>
-          <a className="btn-primary" href={`http://127.0.0.1:4190/?context=${record.kind === "formation" ? "formation" : record.kind === "move" ? "move" : record.kind === "vehicle" ? "vehicle" : "letter"}`} target="_blank" rel="noreferrer">Open voice & visual assistant ↗</a>
-          <p className="muted">English · explicit sharing · two-minute limit · local companion required. Calls do not automatically change your case.</p>
+          <p>Ask a question aloud, or turn on your camera or share your screen so Amtly can see the letter. Audio and any shared video go to Mazed.</p>
+          <VoiceCall compact lockContext context={record.kind === "formation" ? "formation" : record.kind === "move" ? "move" : record.kind === "vehicle" ? "vehicle" : "letter"} />
         </section>
         <section className="card">
           <h3>Linked cases</h3>

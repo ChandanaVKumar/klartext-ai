@@ -13,6 +13,7 @@ import { searchServices } from "@/lib/service";
 import { readLocalDocument, type ExtractedPage } from "@/lib/pdf-intake";
 import { BerlinArt, Mark } from "./Artwork";
 import { CaseView } from "./CaseView";
+import { VoiceCall } from "./VoiceCall";
 
 type View = "overview" | "cases" | "documents";
 
@@ -245,8 +246,8 @@ export function Workspace() {
             <h3>A conversation with eyes on the letter</h3>
             <p>Talk through a move, a business or a vehicle task. Turn on camera or share a selected screen to discuss a fictional letter together.</p>
             <p className="banner">Microphone and any shared video go directly to Mazed. Local PDF privacy protection does not mask a live video feed. Use a sample or cover personal details first.</p>
-            <a className="btn-primary" href="http://127.0.0.1:4190/?context=letter" target="_blank" rel="noreferrer">Open voice & visual assistant ↗</a>
-            <p className="muted">English · Two minutes per call · No automatic restart · Requires the local voice companion. No Grok request is made.</p>
+            <VoiceCall context="letter" />
+            <p className="muted">Want something to show? Open the <a href="/samples/tk-letter-viewer.html" target="_blank" rel="noreferrer">fictional TK letter</a> in another tab and share it. No Grok request is made.</p>
           </div>
         )}
         {dialog === "settings" && (

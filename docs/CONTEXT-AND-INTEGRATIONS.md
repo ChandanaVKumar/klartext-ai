@@ -12,7 +12,7 @@ An answer is validated against the applicable question choices. Revision checks 
 
 ## Mazed audio/vision companion
 
-The main app links to a separate localhost media origin, so document-workspace microphone/camera restrictions remain in place. `voice/companion.py` uses Percept-1 and LiveKit only; it creates no Grok, OpenAI or Anthropic call. Context is passed as one of four fixed categories, not as the saved profile or a raw case.
+The call runs inside the app (`components/VoiceCall.tsx`, on the case screen and in the Call Amtly dialog). The browser joins the LiveKit room directly; `app/api/voice/call` relays start/stop/status to the local companion over loopback (via `node:http`, because port 4190 is on fetch's blocked-port list). Provider keys and the call budget stay in the companion. The app's Permissions-Policy allows camera, microphone and display capture for its own origin only; each still needs an explicit user action. `voice/companion.py` uses Percept-1 and LiveKit only; it creates no Grok, OpenAI or Anthropic call. Context is passed as one of four fixed categories, not as the saved profile or a raw case.
 
 Set these **server-only** fields in the root `.env.local`:
 
@@ -31,7 +31,7 @@ python3 -m venv voice/.venv
 voice/.venv/bin/pip install -r voice/requirements.txt
 npm --prefix voice/web install
 npm --prefix voice/web run build
-voice/.venv/bin/python voice/companion.py
+pnpm voice   # = voice/.venv/bin/python voice/companion.py
 ```
 
 The companion listens at `http://127.0.0.1:4190`. A user must explicitly start the call after resolving microphone permission. Camera/screen sharing has separate consent and can be stopped independently. No recording is enabled and no transcript is persisted. The latest assistant caption may be held in RAM if supplied by the pinned plugin. Live media is **not locally redacted**; the UI and demo guide require fictional or already redacted material. This does not replace the strict document-to-Grok category boundary.

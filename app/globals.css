@@ -155,3 +155,18 @@ dialog::backdrop { background: rgba(23, 36, 62, 0.46); }
 }
 
 .context-card{border-top:3px solid #26675b}.interview-question{padding:18px 0}.interview-options{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}.interview-options button{text-transform:none}.recommendations{display:grid;gap:16px;margin-top:24px}.recommendations article{border-left:2px solid #d5dfd9;padding-left:16px}.recommendations h4{margin:0}.recommendations p{margin:8px 0}.visual-call-card{background:#edf4ee}.visual-call-card .btn-primary{display:inline-block;text-decoration:none}
+
+/* In-app voice & vision call (components/VoiceCall.tsx) */
+.voice-call{display:grid;gap:12px}
+.voice-call__head{display:flex;align-items:center;gap:10px}
+.voice-call__timer{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted,#617568)}
+.voice-call__dot{width:10px;height:10px;border-radius:50%;background:#b9c4bd}
+.voice-call__dot.is-live{background:#1f9d55;box-shadow:0 0 0 0 rgba(31,157,85,.5);animation:voice-pulse 1.6s infinite}
+@keyframes voice-pulse{70%{box-shadow:0 0 0 10px rgba(31,157,85,0)}100%{box-shadow:0 0 0 0 rgba(31,157,85,0)}}
+.voice-call__preview{width:100%;max-height:260px;border-radius:12px;background:#e8ede7;object-fit:contain}
+.voice-call__caption{margin:0;padding:12px 14px;border-radius:12px;background:white;border:1px solid var(--line,#e1e4dc)}
+.voice-call__status{margin:0;font-size:14px}
+.voice-call__consent{display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.voice-call__controls{display:flex;flex-wrap:wrap;gap:8px}
+.voice-call__controls button{display:inline-flex;align-items:center;gap:6px}
+.voice-call__meta{font-size:13px;margin:0}

@@ -6,9 +6,9 @@ const nextConfig: NextConfig = {
     return [{
       source: "/:path*",
       headers: [
-        { key: "Content-Security-Policy", value: "connect-src 'self'; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'" },
+        { key: "Content-Security-Policy", value: "connect-src 'self' wss://*.livekit.cloud https://*.livekit.cloud; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'" },
         { key: "Referrer-Policy", value: "no-referrer" },
-        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+        { key: "Permissions-Policy", value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()" },
       ],
     }];
   },

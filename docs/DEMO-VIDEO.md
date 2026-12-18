@@ -5,7 +5,7 @@ Use fictional documents. Keep the labels visible. Record actual behavior and the
 ## Open before recording
 
 - App: http://127.0.0.1:4188
-- Voice and vision: http://127.0.0.1:4190/?context=letter
+- Voice and vision: the in-app Call Amtly dialog (or a case's Voice & vision card)
 - Visual sample: http://127.0.0.1:4190/sample-letter.svg
 - Downloadable text PDF: http://127.0.0.1:4188/samples/health-letter.pdf
 - Suspicious sample: http://127.0.0.1:4188/samples/suspicious-letter.txt
