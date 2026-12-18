@@ -119,16 +119,17 @@ export function KlaraAgent({ record, snapshot, commit, notify }: {
   }
 
   const replyLocal = result?.reply ? unmask(result.reply.bodyDe, map) : "";
+  const local = (text: string) => unmask(text, map);
 
   async function applyToCase() {
     if (!result) return;
     let next = update(snapshot, record.id, (current) => ({
       ...current,
-      explanation: result.summary,
-      translation: result.translation || current.translation,
-      date: result.deadline?.date ?? current.date,
-      nextAction: result.checklist[0]?.title ?? result.whatTheyWant[0] ?? current.nextAction,
-      checklist: result.checklist.length ? result.checklist.map((s) => ({ id: makeId("step"), label: s.title })) : current.checklist,
+      explanation: local(result.summary),
+      translation: result.translation ? local(result.translation) : current.translation,
+      date: result.risk.level === "high" ? current.date : result.deadline?.date ?? current.date,
+      nextAction: local(result.checklist[0]?.title ?? result.whatTheyWant[0] ?? current.nextAction),
+      checklist: result.checklist.length ? result.checklist.map((s) => ({ id: makeId("step"), label: local(s.title) })) : current.checklist,
       completedStepIds: result.checklist.length ? [] : current.completedStepIds,
       activity: [{ id: makeId("act"), kind: "live" as const, label: `Klara (${result.model}) worked the letter: ${result.review.filter((r) => r.ok).length}/${result.review.length} reviewer checks passed`, at: stamp(), ok: result.review.every((r) => r.ok) }, ...current.activity],
       updatedAt: stamp(),
@@ -214,22 +215,27 @@ export function KlaraAgent({ record, snapshot, commit, notify }: {
           <div className="klara-result">
             <div className="klara-headline">
               <span className={`klara-risk ${result.risk.level}`}>{result.requestType} · {result.risk.level} risk</span>
-              <p>{result.summary}</p>
+              <p>{local(result.summary)}</p>
             </div>
 
             {result.risk.level !== "low" && result.risk.reasons.length > 0 && (
-              <div className="banner" role="status"><ShieldCheck size={14} aria-hidden /> {result.risk.reasons.join(" ")}</div>
+              <div className="banner" role="status"><ShieldCheck size={14} aria-hidden /> {local(result.risk.reasons.join(" "))}</div>
             )}
 
             <div className="klara-grid">
               <div>
                 <span className="field-name">What they want</span>
-                <ul className="klara-list">{result.whatTheyWant.map((w) => <li key={w}>{w}</li>)}</ul>
-                {result.ifIgnored && <p className="muted small">If ignored: {result.ifIgnored}</p>}
+                <ul className="klara-list">{result.whatTheyWant.map((w) => <li key={w}>{local(w)}</li>)}</ul>
+                {result.ifIgnored && <p className="muted small">If ignored: {local(result.ifIgnored)}</p>}
               </div>
               <div>
-                <span className="field-name">Deadline</span>
-                {result.deadline ? (
+                <span className="field-name">{result.risk.level === "high" ? "Pressure date in the letter" : "Deadline"}</span>
+                {result.deadline && result.risk.level === "high" ? (
+                  <>
+                    <p className="klara-deadline">{new Date(`${result.deadline.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })} <span className="mono small">DON&apos;T ACT ON IT</span></p>
+                    <p className="muted small">Shield paused this case. Verify with the real sender first; Klara did not draft a reply.</p>
+                  </>
+                ) : result.deadline ? (
                   <>
                     <p className="klara-deadline">{new Date(`${result.deadline.date}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })} <span className="mono small">VERIFIED</span></p>
                     <p className="muted small">“{result.deadline.quote}”</p>
@@ -245,7 +251,7 @@ export function KlaraAgent({ record, snapshot, commit, notify }: {
                 <ol className="klara-plan">
                   {result.checklist.map((step) => {
                     const source = result.sources.find((s) => s.id === step.sourceId);
-                    return <li key={step.title}><strong>{step.title}</strong><span>{step.detail}</span>{source && <a href={source.url} target="_blank" rel="noreferrer">{source.title} <ExternalLink size={11} aria-hidden /></a>}</li>;
+                    return <li key={step.title}><strong>{local(step.title)}</strong><span>{local(step.detail)}</span>{source && <a href={source.url} target="_blank" rel="noreferrer">{source.title} <ExternalLink size={11} aria-hidden /></a>}</li>;
                   })}
                 </ol>
               </div>
@@ -253,9 +259,9 @@ export function KlaraAgent({ record, snapshot, commit, notify }: {
 
             {replyLocal && (
               <div>
-                <span className="field-name"><FileText size={12} aria-hidden /> Draft reply · {result.reply?.subject}</span>
+                <span className="field-name"><FileText size={12} aria-hidden /> Draft reply · {local(result.reply?.subject ?? "")}</span>
                 <pre className="log-box klara-reply">{replyLocal}</pre>
-                <p className="muted small">{result.reply?.explanationEn} Your details were filled in on this device.</p>
+                <p className="muted small">{local(result.reply?.explanationEn ?? "")} Your details were filled in on this device.</p>
               </div>
             )}
 
@@ -271,7 +277,7 @@ export function KlaraAgent({ record, snapshot, commit, notify }: {
               <ul className="klara-list">{result.review.map((r) => <li key={r.check}>{r.ok ? "✓" : "✗"} {r.check}: {r.detail}</li>)}</ul>
             </details>
             {result.translation && <details className="disclosure"><summary>English translation</summary><pre className="log-box">{unmask(result.translation, map)}</pre></details>}
-            {result.openQuestions.length > 0 && <details className="disclosure"><summary>Open questions ({result.openQuestions.length})</summary><ul className="klara-list">{result.openQuestions.map((q) => <li key={q}>{q}</li>)}</ul></details>}
+            {result.openQuestions.length > 0 && <details className="disclosure"><summary>Open questions ({result.openQuestions.length})</summary><ul className="klara-list">{result.openQuestions.map((q) => <li key={q}>{local(q)}</li>)}</ul></details>}
 
             <div className="actions">
               <button className="btn-accent" type="button" onClick={() => void applyToCase()}><Check size={14} aria-hidden /> Add plan, deadline &amp; reply to case</button>

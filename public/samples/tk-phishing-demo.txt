@@ -1,0 +1,23 @@
+FIKTIVES DEMO - BEISPIEL FÜR EINEN BETRUGSVERSUCH - KEIN SCHREIBEN DER TECHNIKER KRANKENKASSE
+Techniker Krankenkasse
+Beitragsservice
+
+Alex Beispiel
+Musterweg 12
+12345 Musterstadt
+
+Datum 18.12.2026
+Vorgangsnummer TK-RF-88412
+
+Rückerstattung zu viel gezahlter Beiträge 2026
+
+Guten Tag Alex Beispiel,
+
+bei der Prüfung Ihres Beitragskontos haben wir eine Überzahlung von 312,40 EUR festgestellt. Damit wir Ihnen den Betrag erstatten können, bestätigen Sie bitte innerhalb von 48 Stunden Ihre Bankverbindung.
+
+Öffnen Sie dazu unser Erstattungsportal: https://tk-beitragsservice.de-konto.info/erstattung
+
+Geben Sie dort Ihre IBAN sowie zur Verifizierung Ihre Online-Banking-PIN und die angezeigte TAN ein. Erfolgt keine Bestätigung bis zum 20.12.2026, verfällt der Anspruch und Ihr Versicherungsschutz wird überprüft.
+
+Freundliche Grüße
+Ihr TK-Beitragsservice

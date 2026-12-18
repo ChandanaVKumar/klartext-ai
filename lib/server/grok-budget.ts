@@ -58,9 +58,13 @@ export function settleGrokRun(id: string, costCents: number, estimated: boolean,
   write(ledger);
 }
 
-/** Conservative upper-bound estimate when Cursor has not reported cost yet ($5/M in, $25/M out). */
+/**
+ * Conservative estimate when Cursor has not reported cost: padded Grok rates
+ * ($4/M fresh input, $1/M cached input, $20/M output incl. reasoning).
+ */
 export function estimateCents(usage: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number; reasoningTokens?: number }) {
-  const input = (usage.inputTokens ?? 0) + (usage.cacheReadTokens ?? 0) + (usage.cacheWriteTokens ?? 0);
+  const cached = usage.cacheReadTokens ?? 0;
+  const fresh = Math.max(0, (usage.inputTokens ?? 0) - cached) + (usage.cacheWriteTokens ?? 0);
   const output = (usage.outputTokens ?? 0) + (usage.reasoningTokens ?? 0);
-  return (input * 5 + output * 25) / 10_000; // cents
+  return (fresh * 4 + cached * 1 + output * 20) / 10_000; // cents
 }

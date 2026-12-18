@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Mic, MonitorUp, PhoneOff, VideoOff } from "lucide-react";
+import { Camera, MonitorUp, Phone, PhoneOff, VideoOff } from "lucide-react";
 import type { Room } from "livekit-client";
 
 export type CallContext = "letter" | "move" | "formation" | "vehicle";
@@ -227,7 +227,7 @@ export function VoiceCall({ context: initialContext = "letter", lockContext = fa
       <div className="voice-call__controls">
         {!live && phase !== "ending" && (
           <button className="btn-primary" type="button" disabled={!canStart} onClick={() => void start()}>
-            <Mic size={16} aria-hidden /> {phase === "connecting" ? "Connecting…" : "Start call"}
+            <Phone size={16} aria-hidden /> {phase === "connecting" ? "Connecting…" : "Start call"}
           </button>
         )}
         {live && <>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Activity, CheckCircle2, ClipboardList, FileSearch, ListChecks, Mail, PenLine, Receipt as ReceiptIcon, Route as RouteIcon, ShieldCheck, Trash2 } from "lucide-react";
 import type { CaseRecord, ContactPreference, Snapshot } from "@/lib/domain";
 import { STATUS_LABEL } from "@/lib/domain";
@@ -74,6 +74,8 @@ export function CaseView({
   notify: (message: string) => void;
 }) {
   const [reply, setReplyText] = useState(record.reply ?? draftReply(record));
+  // Pick up replies written elsewhere (for example Klara's draft applied to the case).
+  useEffect(() => { if (record.reply) setReplyText(record.reply); }, [record.reply]);
   const [contact, setContact] = useState<ContactPreference>(record.contact ?? "Post");
   const [name, setName] = useState(snapshot.settings.displayName);
   const [confirmed, setConfirmed] = useState(false);

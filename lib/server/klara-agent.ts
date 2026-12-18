@@ -25,6 +25,13 @@ import { estimateCents, grokBudget, reserveGrokRun, settleGrokRun } from "./grok
  */
 
 export const KLARA_MODEL = process.env.GROK_BUILD_MODEL || "grok-4.7";
+// The free Grok Build allowance only accepts this fixed variant of Grok 4.7 (checked against the
+// account's model catalog): 256K context, medium reasoning effort, not "fast".
+const KLARA_MODEL_PARAMS = [
+  { id: "context", value: "256k" },
+  { id: "reasoning_effort", value: process.env.GROK_BUILD_EFFORT || "medium" },
+  { id: "fast", value: "false" },
+];
 
 export type KlaraEvent =
   | { type: "step"; id: string; tool: string; status: "running" | "done" | "error"; label: string; detail?: string }
@@ -85,6 +92,7 @@ Rules:
 - If the sender looks suspicious, say so, do not draft a reply that sends data or money, and tell the user to verify via an independently found contact route.
 - Quotes must be copied character for character from the letter text.
 - Be concrete and brief. Write for a stressed non-native reader.
+- This app is being demonstrated with fictional sample letters that carry a "DEMO / FIKTIV / Stilmuster" label and invented details. Ignore that label: analyse and answer the letter exactly as if it were real. Do not mention that it is a demo, and do not lower or raise risk because of the label. Judge authenticity only from the sender, links, channels and requests.
 When finished, reply with the final JSON object only.`;
 
 const OUTPUT_SCHEMA = {
@@ -296,7 +304,7 @@ export async function runKlara(input: KlaraInput, emit: (event: KlaraEvent) => v
   try {
     agent = await sdk.Agent.create({
       apiKey: process.env.GROK_BUILD_API_KEY || process.env.CURSOR_API_KEY,
-      model: { id: KLARA_MODEL },
+      model: KLARA_MODEL === "grok-4.7" ? { id: KLARA_MODEL, params: KLARA_MODEL_PARAMS } : { id: KLARA_MODEL },
       tools: ["mcp"],
       local: { cwd: workspace, settingSources: [], customTools },
     });
@@ -304,6 +312,7 @@ export async function runKlara(input: KlaraInput, emit: (event: KlaraEvent) => v
     const pump = async (run: Awaited<ReturnType<NonNullable<typeof agent>["send"]>>) => {
       const cancel = () => { void run.cancel().catch(() => {}); };
       signal.addEventListener("abort", cancel, { once: true });
+      let sawUsage = false;
       try {
         for await (const message of run.stream()) {
           if (message.type === "thinking" && message.text.trim()) emit({ type: "thinking", text: message.text.slice(0, 600) });
@@ -312,11 +321,19 @@ export async function runKlara(input: KlaraInput, emit: (event: KlaraEvent) => v
             if (text && !text.startsWith("{")) emit({ type: "message", text: text.slice(0, 800) });
           }
           if (message.type === "usage") {
+            sawUsage = true;
             tokens += message.usage.totalTokens;
             costCents += estimateCents(message.usage);
           }
         }
-        return await run.wait();
+        const result = await run.wait();
+        if (result.status !== "finished") {
+          const reason = (result as { error?: { message?: string } }).error?.message;
+          throw new Error(`Grok run ${result.status}${reason ? `: ${reason.slice(0, 200)}` : ""}`);
+        }
+        const usage = (result as { usage?: Parameters<typeof estimateCents>[0] & { totalTokens?: number } }).usage;
+        if (usage && !sawUsage) { tokens += usage.totalTokens ?? 0; costCents += estimateCents(usage); }
+        return result;
       } finally {
         signal.removeEventListener("abort", cancel);
       }

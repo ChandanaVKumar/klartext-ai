@@ -51,3 +51,15 @@ describe("maskLetter", () => {
     expect(looksUnmasked("a@b.de")).toContain("email");
   });
 });
+
+import { buildShield } from "./shield/findings";
+import { readFileSync } from "node:fs";
+describe("phishing demo letter", () => {
+  it("is paused by Shield for the look-alike domain and the PIN/TAN request", () => {
+    const text = readFileSync("public/samples/tk-phishing-demo.txt", "utf8");
+    const shield = buildShield({ text, office: "Techniker Krankenkasse" });
+    expect(shield.paused).toBe(true);
+    expect(shield.judgements.some((j) => j.status === "lookalike")).toBe(true);
+    expect(shield.findings.some((f) => f.necessity === "unsafe" && /password|PIN|TAN|credential|Zugangsdaten/i.test(`${f.observation} ${f.evidence}`))).toBe(true);
+  });
+});

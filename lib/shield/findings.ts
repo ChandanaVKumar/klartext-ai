@@ -13,7 +13,7 @@ export interface ShieldResult {
 }
 
 const CREDENTIAL =
-  /(?:senden|schicken|nennen|eingeben|mitteilen|übersenden|uebersenden|reply with|send)[\s\S]{0,80}(passwor[td]|kennwort|\bpin\b|\btan\b|zugangsdaten|seed phrase|one-time code)|(?:passwor[td]|kennwort|\bpin\b|\btan\b|zugangsdaten|seed phrase|one-time code)[\s\S]{0,80}(?:senden|schicken|nennen|eingeben|mitteilen|übersenden|uebersenden)/i;
+  /(?:senden|schicken|nennen|eingeben|mitteilen|übersenden|uebersenden|reply with|send)[\s\S]{0,80}(passwor[td]|kennwort|\bpin\b|\btan\b|zugangsdaten|seed phrase|one-time code)|(?:passwor[td]|kennwort|\bpin\b|\btan\b|zugangsdaten|seed phrase|one-time code)[\s\S]{0,80}(?:senden|schicken|nennen|eingeben|mitteilen|übersenden|uebersenden)|(?:geben|tragen)\s+sie[\s\S]{0,160}?(?:passwor[td]|kennwort|\bpin\b|\btan\b|zugangsdaten)/i;
 const EXTRA_DOCUMENT = /benötigen wir zusätzlich|über den üblichen Nachweis|Impfbescheinigung/i;
 
 function lineAt(text: string, index: number): string {

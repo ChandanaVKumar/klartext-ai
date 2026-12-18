@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ArrowRight, CalendarDays, Camera, FileText, Folder, House, Inbox, Mic, Search, Sparkles } from "lucide-react";
+import { Archive, ArrowRight, CalendarDays, Camera, FileText, Folder, House, Inbox, Phone, Search, Sparkles } from "lucide-react";
 import type { CaseRecord, CaseStatus, Snapshot } from "@/lib/domain";
 import { STATUS_LABEL } from "@/lib/domain";
 import { PERMIT_LETTER } from "@/lib/app/seed";
@@ -308,7 +308,7 @@ export function Workspace() {
                   <div className="composer-bar">
                     <div className="composer-tools">
                       <button className="btn-tool" type="button" onClick={openScan}><Camera size={16} strokeWidth={1.8} aria-hidden="true" />Scan a letter</button>
-                      <button className="btn-tool" type="button" onClick={() => setDialog("call")}><Mic size={16} strokeWidth={1.8} aria-hidden="true" />Call Klara</button>
+                      <button className="btn-tool" type="button" onClick={() => setDialog("call")}><Phone size={16} strokeWidth={1.8} aria-hidden="true" />Call Klara</button>
                     </div>
                     <button className="btn-primary lg" type="submit" disabled={!ask.trim()}>Ask Klara<span className="kbd-dark" aria-hidden="true">↵</span></button>
                   </div>

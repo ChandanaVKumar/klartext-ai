@@ -1,3 +1,32 @@
+# Klartext demo (Grok Build hackathon)
+
+## Start
+```bash
+pnpm build && npx next start -H 127.0.0.1 -p 4188          # app
+<path-to-venv>/bin/python voice/companion.py                # Mazed voice & vision (port 4190)
+```
+`.env.local` needs `GROK_BUILD_API_KEY` (Cursor key) and `AMTLY_ENABLE_PRIVATE_GROK=1`.
+Klara uses Grok 4.7 with the Free-plan variant (256K context, medium effort, not fast).
+Spending ledgers live in `.local/` and `voice/.local/`; never delete them.
+
+## Two-minute flow (record in Chrome)
+1. **Problem (10 s)**: "Germany sends international residents letters like this. Klartext turns one into action."
+2. **Scan the TK letter (10 s)**: Home → Scan a letter → `public/samples/tk-income-letter-demo.pdf` → Save case.
+   Open "What Grok will see": names, address and reference numbers are masked on the device.
+3. **Klara works (40 s)**: Plan tab → *Let Klara work on this letter*. Narrate the live steps:
+   Read → Shield → Research (reads the real TK page) → Deadline (verified quote) → Plan → Reply →
+   Reviewer 5/5. Show summary, verified 15 January 2027 deadline, plan with TK sources, reply with
+   your details filled in locally. Click *Add plan, deadline & reply to case* → Reply tab → Calendar.
+4. **Shield catches a scam (25 s)**: Scan `public/samples/tk-phishing-demo.txt`. The case opens paused
+   ("Verify the sender"). Run Klara: HIGH RISK, look-alike domain, PIN/TAN request, "don't act on it",
+   no reply drafted.
+5. **Talk to Klara (30 s)**: on the TK case, tick consent → Start call → share the TK letter tab
+   (`/samples/tk-letter-viewer.html`). Ask: "What do I need to send, by when, and what if I don't have
+   my tax assessment yet?" The call already knows Klara's plan for this case.
+6. **Close (5 s)**: "Grok plans and acts with tools, a reviewer checks every claim, your data stays on your device."
+
+Cost per Klara run ≈ $0.30 (estimate; cap $10). Each call reserves 150 s of the local Mazed cap.
+
 # Amtly: a two-minute working demo
 
 Use fictional documents. Keep the labels visible. Record actual behavior and the real model response; do not describe an unverified feature as live.
