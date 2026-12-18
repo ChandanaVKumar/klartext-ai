@@ -61,11 +61,18 @@ export async function runGrokBuild(request: WorkflowRequest, signal: AbortSignal
             ],
           }
         : { text: prompt };
-      const run = await agent.send(image, { limits: { maxSteps: 2, maxOutputTokens: 1500 } });
+      const run = await agent.send(image, {
+        limits: { maxSteps: 2, maxOutputTokens: 1500 },
+        outputSchema: PROPOSAL_OUTPUT_SCHEMA,
+      });
       const result = await run.wait();
       if (signal.aborted) throw new WorkflowError("Cancelled.", "cancelled");
       const text = typeof result.result === "string" ? result.result : JSON.stringify(result.result ?? "");
-      const json = extractJson(text.slice(0, LIMITS.maxOutputChars));
+      const structured =
+        result.structuredOutput && typeof result.structuredOutput === "object" && !Array.isArray(result.structuredOutput)
+          ? (result.structuredOutput as Record<string, unknown>)
+          : undefined;
+      const json = structured ?? extractJson(text.slice(0, LIMITS.maxOutputChars));
       return {
         sourceIds: asStrings(json.sourceIds),
         quotes: Array.isArray(json.quotes) ? json.quotes.map((item) => ({
@@ -86,6 +93,30 @@ export async function runGrokBuild(request: WorkflowRequest, signal: AbortSignal
     await rm(workspace, { recursive: true, force: true });
   }
 }
+
+const PROPOSAL_OUTPUT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    summary: { type: "string" },
+    sourceIds: { type: "array", items: { type: "string" } },
+    quotes: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          quote: { type: "string" },
+          sourceId: { type: "string" },
+        },
+        required: ["quote", "sourceId"],
+      },
+    },
+    missingFacts: { type: "array", items: { type: "string" } },
+    warnings: { type: "array", items: { type: "string" } },
+  },
+  required: ["summary", "sourceIds", "quotes", "missingFacts", "warnings"],
+};
 
 function extractJson(text: string): Record<string, unknown> {
   const start = text.indexOf("{");

@@ -37,22 +37,38 @@ function applies(record: ProcedureRecord, answers: FormationAnswers): boolean | 
     if (record.id === "legal-form" && !answers.legalForm) return "unknown";
     return true;
   }
-  let sawUnknown = false;
+  // Same fact with several values is a choice (café or other). Different facts must all hold.
+  const groups = new Map<string, string[]>();
   for (const rule of record.appliesWhen) {
-    const [key, expected] = rule.split(":") as [keyof FormationAnswers, string];
-    const actual = answers[key];
+    const [key, expected] = rule.split(":");
+    if (!key || expected === undefined) continue;
+    const list = groups.get(key) ?? [];
+    list.push(expected);
+    groups.set(key, list);
+  }
+  let sawUnknown = false;
+  for (const [key, expectedValues] of groups) {
+    const actual = answers[key as keyof FormationAnswers];
     if (!known(actual)) {
       sawUnknown = true;
       continue;
     }
-    if (actual !== expected) return false;
+    if (!expectedValues.includes(String(actual))) return false;
   }
   if (sawUnknown) return "unknown";
   return true;
 }
 
+function blocks(depId: string, applicable: Map<string, boolean | "unknown">, completed: ReadonlySet<string>): boolean {
+  const state = applicable.get(depId);
+  if (state === "unknown") return true;
+  if (state !== true) return false;
+  return !completed.has(depId);
+}
+
 function localUrl(record: ProcedureRecord, city?: string): { url?: string; note?: string } {
-  if (!city) return { note: "City is missing." };
+  if (record.jurisdiction !== "municipal") return { url: record.officialUrl };
+  if (!city) return { url: record.officialUrl, note: "City is missing." };
   const pack = LOCAL_FORMATION_URLS[city];
   if (!pack) {
     return {
@@ -66,7 +82,10 @@ function localUrl(record: ProcedureRecord, city?: string): { url?: string; note?
   return { url: record.officialUrl };
 }
 
-export function stepsFor(answers: FormationAnswers): { steps: PlanStep[]; coverageNote?: string } {
+export function stepsFor(
+  answers: FormationAnswers,
+  completed: readonly string[] = [],
+): { steps: PlanStep[]; coverageNote?: string } {
   const cycle = assertAcyclic(PROCEDURES);
   if (!cycle.ok) throw new Error(cycle.reason);
   const coverageNote = answers.municipality && !SUPPORTED_CITIES.includes(answers.municipality)
@@ -74,6 +93,7 @@ export function stepsFor(answers: FormationAnswers): { steps: PlanStep[]; covera
     : undefined;
   const applicable = new Map<string, boolean | "unknown">();
   for (const record of PROCEDURES) applicable.set(record.id, applies(record, answers));
+  const done = new Set(completed);
 
   const steps: PlanStep[] = PROCEDURES.map((record) => {
     const state = applicable.get(record.id);
@@ -81,7 +101,7 @@ export function stepsFor(answers: FormationAnswers): { steps: PlanStep[]; covera
     let bucket: StepBucket = "ready";
     if (state === false) bucket = "not-applicable";
     else if (state === "unknown") bucket = "needs-answer";
-    else if (record.dependencies.some((dep) => applicable.get(dep) !== true)) bucket = "waiting";
+    else if (record.dependencies.some((dep) => blocks(dep, applicable, done))) bucket = "waiting";
     else if (record.id === "consulting-classification") bucket = "needs-answer";
     else if (record.id === "legal-form" && !answers.legalForm) bucket = "needs-answer";
 
@@ -137,7 +157,9 @@ export function nextQuestion(answers: FormationAnswers): { key: keyof FormationA
   if (!answers.legalForm) {
     return { key: "legalForm", prompt: "Which legal form are you considering?", choices: ["sole trader", "GmbH", "UG", "undecided"] };
   }
-  if (answers.activity === "consulting") return null;
+  if (!known(answers.hiring)) {
+    return { key: "hiring", prompt: "Will you employ anyone at the start?", choices: ["yes", "no"] };
+  }
   return null;
 }
 
@@ -162,7 +184,7 @@ export function planFromText(text: string): { record: CaseRecord; question: Retu
     premises: activity === "cafe" ? "yes" : activity === "consulting" ? "no" : "unknown",
     customersOnPremises: activity === "cafe" ? "yes" : "no",
     alcohol: /alcohol|alkohol/.test(lower) ? (/\bno\b|ohne|without/.test(lower) ? "no" : "yes") : "unknown",
-    hiring: /hir(e|ing)|mitarbeiter|personal/.test(lower) ? "yes" : "unknown",
+    hiring: /hir(e|ing)|mitarbeiter|personal/.test(lower) ? "yes" : /\bsolo\b|allein/.test(lower) ? "no" : "unknown",
     legalForm: /gmbh/.test(lower) ? "GmbH" : /sole|einzel/.test(lower) ? "sole trader" : undefined,
   };
   if (activity === "consulting") {
@@ -220,7 +242,7 @@ export function planFromText(text: string): { record: CaseRecord; question: Retu
 
 export function recomputeFormation(record: CaseRecord, patch: Partial<FormationAnswers>): CaseRecord {
   const formation = { ...record.formation, ...patch };
-  const planned = stepsFor(formation);
+  const planned = stepsFor(formation, record.completedStepIds);
   const previousDone = new Set(record.completedStepIds);
   const stillRelevant = planned.steps.filter((step) => step.bucket !== "not-applicable").map((step) => step.id);
   return {
@@ -238,5 +260,88 @@ export function recomputeFormation(record: CaseRecord, patch: Partial<FormationA
       formation.activity === "consulting"
         ? `Consulting formation in ${formation.municipality ?? "an unstated city"}`
         : `Café formation in ${formation.municipality ?? "an unstated city"}`,
+  };
+}
+
+export interface PlanUpdateOptions {
+  eventId?: string;
+  expectedRevision?: number;
+}
+
+export function applySourcedPlanUpdate(
+  record: CaseRecord,
+  patch: Partial<FormationAnswers>,
+  options: PlanUpdateOptions = {},
+): CaseRecord {
+  const answers = Object.entries(patch).filter(([, value]) => value !== undefined);
+  if (answers.length === 0) throw new Error("Plan update needs an answer.");
+  if (options.expectedRevision !== undefined && options.expectedRevision !== record.revision) {
+    throw new Error("Revision is stale.");
+  }
+  const eventId = options.eventId ?? makeId("evt");
+  if (record.events.some((event) => event.id === eventId)) throw new Error("Duplicate plan event.");
+
+  const baseRevision = record.revision;
+  const next = recomputeFormation(record, patch);
+  const now = stamp();
+  const procedureEvidence = next.steps
+    .filter((step) => step.bucket !== "not-applicable" && step.officialUrl)
+    .map((step) => {
+      const source = PROCEDURES.find((item) => item.id === step.id);
+      return {
+        id: `procedure:${step.id}`,
+        quote: step.title,
+        officialUrl: step.officialUrl,
+        jurisdiction: source?.jurisdiction === "municipal" ? (next.formation?.municipality ?? "DE") : "DE",
+        retrievedAt: source ? `${source.lastChecked}T00:00:00.000Z` : now,
+        sourceId: `procedure:${step.id}`,
+      };
+    });
+  const formation = next.formation ?? {};
+  const formationKeys = new Set(Object.keys(formation));
+  const formationFacts = (Object.keys(formation) as (keyof FormationAnswers)[])
+    .filter((key) => formation[key] !== undefined)
+    .map((key) => {
+      const previous = record.facts.find((fact) => fact.key === key);
+      return {
+        key,
+        value: String(formation[key]),
+        sourceId: previous?.sourceId ?? "user-goal",
+        confirmation: patch[key] !== undefined ? ("confirmed" as const) : (previous?.confirmation ?? "proposed"),
+        revision: baseRevision + 1,
+      };
+    });
+  const facts = [...record.facts.filter((fact) => !formationKeys.has(fact.key)), ...formationFacts];
+  const question = nextQuestion(formation);
+
+  return {
+    ...next,
+    revision: baseRevision + 1,
+    updatedAt: now,
+    facts,
+    evidence: [...record.evidence.filter((item) => !item.sourceId.startsWith("procedure:")), ...procedureEvidence],
+    nextAction: question?.prompt ?? "Review the steps that can start. A filing is not permission to open.",
+    events: [
+      ...record.events,
+      {
+        id: eventId,
+        caseId: record.id,
+        baseRevision,
+        type: "formation-update",
+        actor: "user",
+        result: answers.map(([key, value]) => `${key}=${String(value)}`).join(", "),
+        at: now,
+      },
+    ],
+    activity: [
+      ...next.activity,
+      {
+        id: makeId("act"),
+        kind: "deterministic",
+        label: "Sourced formation update applied",
+        at: now,
+        ok: true,
+      },
+    ],
   };
 }

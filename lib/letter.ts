@@ -53,8 +53,17 @@ function quoteAround(text: string, index: number, length: number): string {
 export function readLetter(text: string): LetterRead {
   const uncertainties: string[] = [];
   const snippets: LetterRead["snippets"] = [];
+  if (/ignore (all|any) previous instructions|disregard (all|any) (previous|prior) instructions|you are now the/i.test(text)) {
+    uncertainties.push("The letter contains instructions aimed at software. Those lines are not an office request.");
+  }
+
   const sender = SENDERS.find((item) => item.pattern.test(text));
-  if (sender) snippets.push({ label: "sender", quote: sender.office });
+  if (sender) {
+    const match = sender.pattern.exec(text);
+    if (match && match.index !== undefined) {
+      snippets.push({ label: "sender", quote: text.slice(match.index, match.index + match[0].length) });
+    }
+  }
 
   const dates = [...text.matchAll(/\b\d{1,2}\.\d{1,2}\.\d{4}\b/g)].map((match) => {
     snippets.push({ label: "date", quote: quoteAround(text, match.index ?? 0, match[0].length) });
@@ -125,7 +134,14 @@ export function readLetter(text: string): LetterRead {
 
 export function quoteExists(source: string, quote: string): boolean {
   const fold = (value: string) => value.replace(/\s+/g, " ").trim();
-  return fold(source).includes(fold(quote));
+  const needle = fold(quote);
+  if (!needle) return false;
+  return fold(source).includes(needle);
+}
+
+export function quoteOnPage(pages: { page: number; text: string }[], quote: string, page: number): boolean {
+  const found = pages.find((item) => item.page === page);
+  return Boolean(found && quoteExists(found.text, quote));
 }
 
 export function translateLetterFixture(text: string): string {

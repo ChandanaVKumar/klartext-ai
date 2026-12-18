@@ -27,10 +27,15 @@ export function runFixture(request: WorkflowRequest, sourceText: string, options
   const quote = sourceText.split("\n").map((line) => line.trim()).find((line) => line.length > 12) ?? "";
   if (quote && !quoteExists(sourceText, quote)) throw new WorkflowError("Quote is not in the source.", "ungrounded");
 
+  const role = request.role ?? (request.operation === "plan" ? "planner" : request.operation === "review" ? "reviewer" : "analyst");
+  const goal = request.goal ?? "";
+  const missingFacts =
+    request.operation === "plan" && /caf[eé]/i.test(goal) && !/alcohol|alkohol/i.test(goal) ? ["alcohol"] : [];
+
   const summary =
-    request.operation === "plan"
+    role === "planner"
       ? "Planner can only propose procedure questions. The application decides which steps apply."
-      : request.operation === "review"
+      : role === "reviewer"
         ? "Reviewer found no extra grounded fact beyond the supplied excerpt."
         : "Analyst read only the confirmed excerpt.";
 
@@ -38,7 +43,7 @@ export function runFixture(request: WorkflowRequest, sourceText: string, options
     sourceIds: [sourceId],
     quotes: quote ? [{ quote, sourceId }] : [],
     tasks: [],
-    missingFacts: [],
+    missingFacts,
     warnings: ["Fixture runtime. This is not live model output."],
     elapsedMs: 1,
     mode: "fixture",

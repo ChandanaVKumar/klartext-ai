@@ -1,5 +1,5 @@
 import type { CaseFile, CaseRecord, ContactPreference } from "./domain";
-import { extractPlates, normalizePlate, readLetter, translateLetterFixture } from "./letter";
+import { extractPlates, normalizePlate, quoteExists, readLetter, translateLetterFixture } from "./letter";
 import { makeId, stamp } from "./ids";
 import { buildShield } from "./shield/findings";
 import { planFromText } from "./procedures/graph";
@@ -88,16 +88,21 @@ export const CaseAgent = {
       translation: input.translation ?? translateLetterFixture(text),
       explanation: reading.nextAction,
       facts: [],
-      evidence: reading.snippets
-        .filter((snippet) => text.includes(snippet.quote) || snippet.label === "sender")
-        .map((snippet) => ({
-          id: makeId("ev"),
-          quote: snippet.quote,
-          page: 1,
-          jurisdiction: "DE",
-          retrievedAt: now,
-          sourceId: `letter:${snippet.label}`,
-        })),
+      evidence: reading.snippets.flatMap((snippet) => {
+        const pages = input.pages ?? [{ page: 1, text }];
+        const page = pages.find((item) => quoteExists(item.text, snippet.quote));
+        if (!page) return [];
+        return [
+          {
+            id: makeId("ev"),
+            quote: snippet.quote,
+            page: page.page,
+            jurisdiction: "DE",
+            retrievedAt: now,
+            sourceId: `letter:${snippet.label}:page-${page.page}`,
+          },
+        ];
+      }),
       steps: [],
       findings: shield.findings,
       receipts: [],
@@ -111,6 +116,17 @@ export const CaseAgent = {
           ok: true,
         },
         ...shield.activity,
+        ...(input.translation
+          ? []
+          : [
+              {
+                id: makeId("act"),
+                kind: "fixture" as const,
+                label: "Translation fixture until a consented live review",
+                at: now,
+                ok: true,
+              },
+            ]),
       ],
       shieldPaused: shield.paused,
       verificationDraft: shield.draft,

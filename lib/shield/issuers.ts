@@ -79,6 +79,15 @@ export function hostOf(value: string): string | undefined {
   }
 }
 
+export function issuerForText(text: string, office?: string) {
+  const haystack = text.toLowerCase();
+  return ISSUERS.find((item) => {
+    if (haystack.includes(item.name.toLowerCase())) return true;
+    const clue = office?.toLowerCase().slice(0, 8);
+    return Boolean(clue && clue.length > 3 && item.name.toLowerCase().includes(clue));
+  });
+}
+
 export function registrable(host: string): string {
   const parts = host.split(".").filter(Boolean);
   if (parts.length < 2) return host;
@@ -91,33 +100,41 @@ export interface HostJudgement {
   note: string;
 }
 
+function misleadingLabel(extra: string): boolean {
+  if (!extra) return false;
+  return extra
+    .split(".")
+    .filter(Boolean)
+    .some(
+      (label) =>
+        /^(secure|login|update|account|verify|support)$/i.test(label) ||
+        (label.includes("-") && /login|secure|account/i.test(label)),
+    );
+}
+
 export function judgeHost(host: string | undefined, issuers = ISSUERS): HostJudgement {
   if (!host) return { host: "", status: "missing", note: "No destination host could be read." };
-  const base = registrable(host);
   for (const issuer of issuers) {
-    if (issuer.domains.some((domain) => host === domain || host.endsWith(`.${domain}`))) {
-      const labels = host.split(".");
-      const domainLabels = issuer.domains.find((domain) => host === domain || host.endsWith(`.${domain}`))!;
-      const extra = host.slice(0, host.length - domainLabels.length).replace(/\.$/, "");
-      if (extra && /secure|login|update|account|verify|support/i.test(extra) && extra.split(".").length > 1) {
-        return {
-          host,
-          status: "misleading-subdomain",
-          note: `${host} uses a sensitive extra label in front of ${domainLabels}.`,
-        };
-      }
-      if (extra && extra.includes("-") && /login|secure|account/i.test(extra)) {
-        return {
-          host,
-          status: "misleading-subdomain",
-          note: `${host} adds a misleading label before the listed domain ${domainLabels}.`,
-        };
-      }
-      return { host, status: "listed", note: `${host} is on the reviewed list for ${issuer.name}.` };
-    }
     for (const domain of issuer.domains) {
-      const stem = domain.split(".")[0];
-      if (stem.length > 3 && base !== domain && host.includes(stem) && !host.endsWith(domain)) {
+      if (host === domain || host.endsWith(`.${domain}`)) {
+        const extra = host.slice(0, host.length - domain.length).replace(/\.$/, "");
+        if (misleadingLabel(extra)) {
+          return {
+            host,
+            status: "misleading-subdomain",
+            note: `${host} adds a sensitive label before the listed domain ${domain}.`,
+          };
+        }
+        return { host, status: "listed", note: `${host} is on the reviewed list for ${issuer.name}.` };
+      }
+    }
+  }
+  for (const issuer of issuers) {
+    for (const domain of issuer.domains) {
+      const stem = domain.split(".")[0] ?? "";
+      if (stem.length < 2) continue;
+      const resembles = host.split(".").some((label) => label === stem || label.startsWith(`${stem}-`));
+      if (resembles) {
         return {
           host,
           status: "lookalike",

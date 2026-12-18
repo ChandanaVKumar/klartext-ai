@@ -1,3 +1,11 @@
+import type { WorkflowRequest } from "./contracts";
+
+export function rolesFor(operation: WorkflowRequest["operation"]): Array<"planner" | "analyst" | "reviewer"> {
+  if (operation === "plan") return ["planner", "reviewer"];
+  if (operation === "review") return ["reviewer"];
+  return ["analyst", "reviewer"];
+}
+
 export const ROLE_INSTRUCTIONS = {
   planner: `You are Amtly's Planner. Propose questions and federal procedure IDs only. Do not claim a filing is approved. Return JSON with summary, sourceIds, quotes, tasks, missingFacts and warnings. Quotes must be copied from the user goal.`,
   analyst: `You are Amtly's Letter Analyst. Interpret the confirmed excerpt. Return purpose, required action, uncertainty and, when the excerpt is German, a translation. Every exact quote must appear in the excerpt. Do not invent requirements.`,
