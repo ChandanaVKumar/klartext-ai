@@ -1,0 +1,1 @@
+{"private":true,"scripts":{"build":"esbuild entry.js --bundle --format=esm --minify --outfile=../.local/client.js"},"dependencies":{"livekit-client":"2.26.3"},"devDependencies":{"esbuild":"0.25.12"}}

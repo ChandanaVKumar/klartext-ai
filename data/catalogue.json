@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-18",
+  "source": "Reviewed seed. Refresh with scripts/refresh-catalogue.mjs against the Bundesportal sitemap and FIM steckbriefe. Networking stays out of UI render.",
+  "services": [
+    {
+      "id": "99115005104001",
+      "titleDe": "Anmeldung einer Wohnung (Hauptwohnung)",
+      "titleEn": "Register a main residence"
+    },
+    {
+      "id": "99115005104002",
+      "titleDe": "Anmeldung einer Nebenwohnung",
+      "titleEn": "Register a secondary residence"
+    },
+    {
+      "id": "99085001012004",
+      "titleDe": "Reisepass beantragen",
+      "titleEn": "Renew or apply for a German passport"
+    },
+    {
+      "id": "99900900906952",
+      "titleDe": "Auskunft aus Fahrzeugregistern",
+      "titleEn": "Vehicle records"
+    },
+    {
+      "id": "99107023011003",
+      "titleDe": "Wohngeld Änderung mitteilen",
+      "titleEn": "Notify a change for housing benefit"
+    }
+  ]
+}

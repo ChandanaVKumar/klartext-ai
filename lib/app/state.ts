@@ -1,5 +1,11 @@
 import type { CaseFile, CaseRecord, CaseStatus, ContactPreference, Receipt, Snapshot } from "../domain";
+import { contextFor, nextInterviewQuestion } from "../interview";
+import { CaseAgent, type AgentStartInput } from "../agent";
 import { makeId, stamp } from "../ids";
+import { makeGuidedCase } from "../intake";
+import { recomputeFormation } from "../procedures/graph";
+import { matchGoal, type GoalMatch } from "../service";
+import { moveSteps } from "../state";
 import { fixtureActivity, fixtureFindings, fixtureFormationSteps, fixtureMoveSteps, readReviewedText } from "./fixtures";
 import { plateVerdict } from "./plates";
 import { MOVE_LINKS, MOVE_SECTIONS } from "./places";
@@ -70,18 +76,32 @@ export function changeCity(snapshot: Snapshot, id: string, city: string): Snapsh
   const current = snapshot.cases.find((item) => item.id === id);
   if (!current || current.city === city) return snapshot;
   const links = MOVE_LINKS[city];
+  const nextPlan = planForCity(current, city);
   let next = update(snapshot, id, (record) => ({
     ...clearApproval(record),
     city,
     region: city,
-    office: record.kind === "move" ? (links ? `${city} Bürgeramt` : "Federal portal") : record.office,
-    steps: record.kind === "formation" ? fixtureFormationSteps({ city, alcohol: record.formation?.alcohol, activity: record.formation?.activity }) : fixtureMoveSteps(city),
-    checklist: record.kind === "move" ? MOVE_SECTIONS.map((item) => ({ id: item.id, label: item.label })) : record.checklist,
-    completedStepIds: record.kind === "move" ? [] : record.completedStepIds,
+    office: record.kind === "move" ? (links ? `${city} Bürgeramt` : "Federal portal") : nextPlan.office,
+    title: nextPlan.title,
+    formation: nextPlan.formation,
+    steps: nextPlan.steps,
+    checklist: nextPlan.checklist,
+    completedStepIds: [],
     files: record.files.filter((file) => !file.boundToCity || file.boundToCity === city),
     coverageNote: links ? undefined : `${city} uses the federal service page and the region selector.`,
     explanation: links ? `Local ${city} links replace the previous city pack.` : `No reviewed municipal pack for ${city}.`,
-    activity: [...record.activity, fixtureActivity(`City set to ${city}. Berlin-only links are removed when the city is not Berlin.`)],
+    activity: [
+      ...record.activity,
+      {
+        id: makeId("act"),
+        kind: nextPlan.fixture ? "fixture" : "deterministic",
+        label: nextPlan.fixture
+          ? `City set to ${city}. Fixture plan used because the resolver did not run.`
+          : `City set to ${city}. Local links follow the reviewed municipal pack.`,
+        at: stamp(),
+        ok: true,
+      },
+    ],
   }));
   next = {
     ...next,
@@ -109,6 +129,9 @@ export function attachFile(snapshot: Snapshot, id: string, file: CaseFile): { sn
   const record = snapshot.cases.find((item) => item.id === id);
   if (!record) return { snapshot, error: "Case not found." };
   const verdict = plateVerdict(file.text, record.plate);
+  if (record.plate && verdict === "unknown") {
+    return { snapshot, error: "The attachment needs a readable, matching vehicle plate before it can be added." };
+  }
   if (verdict === "mismatch") {
     return { snapshot, error: `${file.name} does not match ${record.plate}. It was not attached.` };
   }
@@ -129,7 +152,7 @@ export function setReply(snapshot: Snapshot, id: string, reply: string, contact?
 }
 
 export function approveExport(snapshot: Snapshot, id: string, name: string): Snapshot {
-  return update(snapshot, id, (record) => ({
+  return update(snapshot, id, (record) => nextInterviewQuestion(record) || (contextFor(record) && !record.city) || record.shieldPaused || record.stale || !name.trim() ? record : ({
     ...record,
     revision: record.revision + 1,
     updatedAt: stamp(),
@@ -190,7 +213,22 @@ export function restoreSeed(snapshot: Snapshot): Snapshot {
   return { ...snapshot, cases: [...seeded, ...snapshot.cases.filter((item) => !ids.has(item.id))] };
 }
 
-export function caseFromReviewedText(text: string, entry: string): CaseRecord {
+const GUIDED_KINDS = new Set<GoalMatch["kind"]>(["move", "passport", "birth", "vehicle", "wohngeld"]);
+
+export function caseFromReviewedText(text: string, entry: string, pages?: AgentStartInput["pages"]): CaseRecord {
+  const normalized = entry === "scan" || entry === "describe" || entry === "call" || entry === "sample" ? entry : "describe";
+  try {
+    const goal = matchGoal(text);
+    if ((normalized === "describe" || normalized === "call") && GUIDED_KINDS.has(goal.kind)) {
+      return { ...makeGuidedCase(goal, text), entryType: normalized };
+    }
+    return CaseAgent.start({ text, entry: normalized, pages });
+  } catch {
+    return fixtureCase(text, normalized);
+  }
+}
+
+function fixtureCase(text: string, entry: string): CaseRecord {
   const read = readReviewedText(text);
   const shield = fixtureFindings(text);
   const now = stamp();
@@ -273,13 +311,108 @@ export function childCase(parent: CaseRecord, kind: "vehicle" | "wohngeld"): Cas
   };
 }
 
+function formationPlan(record: CaseRecord, patch: { municipality?: string; alcohol?: "yes" | "no" | "unknown" }) {
+  try {
+    const next = recomputeFormation(record, patch);
+    return { ...next, fixture: false as const };
+  } catch {
+    const alcohol = patch.alcohol ?? record.formation?.alcohol;
+    const city = patch.municipality ?? record.city;
+    return {
+      steps: fixtureFormationSteps({ city, alcohol, activity: record.formation?.activity }),
+      checklist: record.checklist,
+      completedStepIds: record.completedStepIds,
+      coverageNote: "Fixture formation plan.",
+      title: record.title,
+      office: record.office,
+      formation: { ...record.formation, ...patch },
+      fixture: true as const,
+    };
+  }
+}
+
+function planForCity(record: CaseRecord, city: string) {
+  if (record.kind === "formation" || record.formation) return formationPlan(record, { municipality: city });
+  if (record.kind === "vehicle") return {
+    steps: [], checklist: [{id:"vehicle-city-review",label:"Recheck the vehicle route and documents with the new municipality"}], completedStepIds: [],
+    office: `${city} vehicle registration authority`, title: record.title, formation: undefined,
+    coverageNote: "Previous municipal vehicle steps were cleared. Reconfirm the task answers against the new authority before applying.", fixture: false as const,
+  };
+  if (record.kind === "move" || record.kind === "passport") {
+    try {
+      const goal = matchGoal(record.sourceText);
+      const rebuilt = makeGuidedCase(
+        {
+          ...goal,
+          city,
+          kind: record.kind === "passport" ? "passport" : "move",
+          confidence: "exact",
+          title: goal.title,
+        },
+        record.sourceText,
+      );
+      const links = MOVE_LINKS[city];
+      return {
+        steps: record.kind === "move" ? moveSteps(city) : rebuilt.steps,
+        checklist: record.kind === "move" ? MOVE_SECTIONS.map((item) => ({ id: item.id, label: item.label })) : rebuilt.checklist,
+        completedStepIds: record.kind === "move" ? [] : record.completedStepIds.filter((id) => rebuilt.checklist.some((item) => item.id === id)),
+        office: record.kind === "move" ? (links ? `${city} Bürgeramt` : "Federal portal") : rebuilt.office,
+        title: record.title,
+        formation: record.formation,
+        coverageNote: rebuilt.coverageNote,
+        fixture: false as const,
+      };
+    } catch {
+      return {
+        steps: fixtureMoveSteps(city),
+        checklist: MOVE_SECTIONS.map((item) => ({ id: item.id, label: item.label })),
+        completedStepIds: [] as string[],
+        office: MOVE_LINKS[city] ? `${city} Bürgeramt` : "Federal portal",
+        title: record.title,
+        formation: record.formation,
+        coverageNote: "Fixture residence plan.",
+        fixture: true as const,
+      };
+    }
+  }
+  return {
+    steps: record.steps,
+    checklist: record.checklist,
+    completedStepIds: record.completedStepIds,
+    office: record.office,
+    title: record.title,
+    formation: record.formation,
+    coverageNote: record.coverageNote,
+    fixture: false as const,
+  };
+}
+
 export function setAlcohol(snapshot: Snapshot, id: string, alcohol: "yes" | "no"): Snapshot {
-  return update(snapshot, id, (record) => ({
+  return update(snapshot, id, (record) => {
+    const planned = formationPlan(record, { alcohol });
+    return {
     ...record,
     revision: record.revision + 1,
     updatedAt: stamp(),
-    formation: { ...record.formation, alcohol },
-    steps: fixtureFormationSteps({ city: record.city, alcohol, activity: record.formation?.activity }),
-    activity: [...record.activity, fixtureActivity(`Alcohol answer set to ${alcohol}. Fixture plan only.`)],
-  }));
+    formation: planned.formation,
+    steps: planned.steps,
+    checklist: planned.checklist,
+    completedStepIds: planned.completedStepIds,
+    coverageNote: planned.coverageNote,
+    title: planned.title,
+    office: planned.office,
+    activity: [
+      ...record.activity,
+      {
+        id: makeId("act"),
+        kind: planned.fixture ? "fixture" : "deterministic",
+        label: planned.fixture
+          ? `Alcohol answer set to ${alcohol}. Fixture plan used because the planner did not run.`
+          : `Alcohol answer set to ${alcohol}. Formation graph recomputed.`,
+        at: stamp(),
+        ok: true,
+      },
+    ],
+    };
+  });
 }

@@ -1,0 +1,49 @@
+[
+  {
+    "id": "move-berlin",
+    "version": 2,
+    "replaces": "move-berlin-v1",
+    "jurisdiction": "Berlin",
+    "domain": "service.berlin.de",
+    "source": "https://service.berlin.de/dienstleistung/120686/",
+    "lastChecked": "2026-12-18",
+    "freshUntil": "2027-03-18"
+  },
+  {
+    "id": "move-berlin-v1",
+    "version": 1,
+    "retired": true,
+    "jurisdiction": "Berlin",
+    "domain": "service.berlin.de",
+    "source": "https://service.berlin.de/dienstleistung/120686/",
+    "lastChecked": "2025-01-01",
+    "freshUntil": "2025-06-01"
+  },
+  {
+    "id": "move-hamburg",
+    "version": 1,
+    "jurisdiction": "Hamburg",
+    "domain": "www.hamburg.de",
+    "source": "https://www.hamburg.de/service/info/11253329/",
+    "lastChecked": "2026-12-18",
+    "freshUntil": "2027-03-18"
+  },
+  {
+    "id": "passport-federal",
+    "version": 1,
+    "jurisdiction": "federal",
+    "domain": "verwaltung.bund.de",
+    "source": "https://verwaltung.bund.de/leistungsverzeichnis/de/leistung/99085001012004",
+    "lastChecked": "2026-12-18",
+    "freshUntil": "2027-03-18"
+  },
+  {
+    "id": "formation-federal",
+    "version": 1,
+    "jurisdiction": "federal",
+    "domain": "www.existenzgruendungsportal.de",
+    "source": "https://www.existenzgruendungsportal.de/",
+    "lastChecked": "2026-12-18",
+    "freshUntil": "2027-03-18"
+  }
+]
