@@ -75,16 +75,40 @@ export async function requestAnalysis(request: WorkflowRequest): Promise<{ mode:
   }
 }
 
-export async function voiceAvailability(): Promise<{ mode: "live" | "simulated"; reason: string }> {
+export async function voiceAvailability(): Promise<{ mode: "live" | "simulated"; reason: string; callUrl?: string }> {
   try {
     const response = await fetch("/api/voice");
     if (!response.ok) throw new Error(String(response.status));
-    const body = (await response.json()) as { live?: boolean; mode?: string; reason?: string };
+    const body = (await response.json()) as { live?: boolean; mode?: string; reason?: string; callUrl?: string };
+    const live = body.mode === "live" || body.live === true;
     return {
-      mode: body.live || body.mode === "live" ? "live" : "simulated",
-      reason: body.reason ?? (body.live ? "Mazed is configured." : "Mazed is not configured."),
+      mode: live ? "live" : "simulated",
+      reason: body.reason ?? (live ? "Mazed is configured." : "Mazed is not configured. This pairing is simulated."),
+      callUrl: live ? body.callUrl : undefined,
     };
   } catch {
     return { mode: "simulated", reason: "GET /api/voice is not available. This pairing screen is a labeled simulation." };
+  }
+}
+
+/** Starts a pairing and never opens callUrl. The token stays out of the returned text. */
+export async function startVoicePairing(goal: string): Promise<{ mode: "live" | "simulated"; reason: string; callUrl?: string }> {
+  const status = await voiceAvailability();
+  try {
+    const response = await fetch("/api/voice", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "start", goal }),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    const body = (await response.json()) as { mode?: string };
+    const mode = body.mode === "live" ? "live" : status.mode;
+    return {
+      mode,
+      callUrl: mode === "live" ? status.callUrl : undefined,
+      reason: `${status.reason} A ${mode} pairing started. The hosted call stays closed until you open it.`,
+    };
+  } catch {
+    return { ...status, reason: `${status.reason} Starting a pairing did not succeed.` };
   }
 }

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3271",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --config vitest.config.ts",
     "lint": "eslint"
   },
   "dependencies": {

@@ -8,7 +8,7 @@ import { formatDayMonth } from "@/lib/ids";
 import { PERMIT_LETTER } from "@/lib/app/seed";
 import { loadSnapshot, saveSnapshot } from "@/lib/app/persist";
 import { caseFromReviewedText, childCase, deleteCase, linkChild, restoreSeed, searchCases, setStatus } from "@/lib/app/state";
-import { voiceAvailability } from "@/lib/app/remote";
+import { fetchCatalogue, startVoicePairing } from "@/lib/app/remote";
 import { BerlinArt, Mark } from "./Artwork";
 import { CaseView } from "./CaseView";
 
@@ -24,6 +24,9 @@ export function Workspace() {
   const [draft, setDraft] = useState("");
   const [pages, setPages] = useState<{ page: number; text: string; source: string }[]>([]);
   const [voiceNote, setVoiceNote] = useState("");
+  const [callUrl, setCallUrl] = useState<string | undefined>();
+  const [catalogueQuery, setCatalogueQuery] = useState("residence");
+  const [catalogueHits, setCatalogueHits] = useState<{ id: string; titleDe: string; titleEn: string; mode: string }[]>([]);
   const queue = useRef(Promise.resolve());
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -191,6 +194,18 @@ export function Workspace() {
           <form className="stack" onSubmit={(event) => { event.preventDefault(); void createFromText("describe"); }}>
             <h2>Describe a task</h2>
             <textarea aria-label="Task" rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} required />
+            <label className="field">Catalogue
+              <input aria-label="Search services" value={catalogueQuery} onChange={(event) => setCatalogueQuery(event.target.value)} />
+            </label>
+            <button className="btn-quiet" type="button" onClick={async () => {
+              const result = await fetchCatalogue(catalogueQuery);
+              setCatalogueHits(result.services.map((item) => ({ ...item, mode: result.mode })));
+            }}>Search the catalogue</button>
+            {catalogueHits.map((item) => (
+              <button key={item.id} className="btn-quiet" type="button" onClick={() => setDraft(item.titleEn)}>
+                {item.mode}: {item.titleDe}
+              </button>
+            ))}
             <button className="btn-quiet" type="button" onClick={async () => {
               const move = caseFromReviewedText("I am moving to Berlin", "describe");
               const vehicle = childCase(move, "vehicle");
@@ -204,15 +219,17 @@ export function Workspace() {
         {dialog === "call" && (
           <div className="stack">
             <h2>Call Amtly</h2>
-            <p className="mode-fixture">Local guided fallback. A hosted Mazed call opens only after feature/intelligence reports a live URL.</p>
+            <p className="mode-fixture">Local guided fallback. A hosted call opens only if you use the link, and only when Mazed reports a live URL.</p>
             {["I am moving to Berlin", "Renew my German passport in Dresden", "I need a birth certificate", "Wohngeld change"].map((choice) => (
               <button key={choice} className="btn-quiet" type="button" onClick={() => { setDraft(choice); setDialog("task"); }}>{choice}</button>
             ))}
             <button className="btn-primary" type="button" onClick={async () => {
-              const availability = await voiceAvailability();
+              const availability = await startVoicePairing(draft || "I am moving to Berlin");
+              setCallUrl(availability.callUrl);
               setVoiceNote(`${availability.mode}: ${availability.reason}`);
             }}>Check pairing status</button>
             {voiceNote && <p>{voiceNote}</p>}
+            {callUrl && <a href={callUrl} target="_blank" rel="noreferrer">Open hosted call</a>}
           </div>
         )}
         {dialog === "settings" && (

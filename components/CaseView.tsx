@@ -94,7 +94,7 @@ export function CaseView({
             <span className="pill">{STATUS_LABEL[record.status]}</span>
           </div>
           <p>{record.explanation}</p>
-          <p className="mode-fixture">Fixture label: letter reading and Shield rows on this screen are not live provider output.</p>
+          <p className="mode-fixture">Shield uses local checks, not a model. Guidance and analysis name fixture or live on their own result. A hosted call is never opened from this screen.</p>
         </div>
         {record.stale && <div className="banner">{record.staleReason}</div>}
         {record.shieldPaused && <div className="banner">The affected reply is paused. The deadline stays on the case. Use the verification draft and an official portal you open yourself.</div>}
@@ -161,8 +161,8 @@ export function CaseView({
           {guidance && <p>{guidance}</p>}
           <button className="btn-quiet" type="button" onClick={async () => {
             const result = await requestAnalysis({ operation: "analyze", caseId: record.id, revision: record.revision, consent: true, excerpt: record.sourceText.slice(0, 4000), role: "analyst" });
-            setGuidance(`${result.mode}: ${result.proposal.summary}`);
-          }}>Ask for a fixture analysis</button>
+            setGuidance(`${result.mode}: ${result.proposal.summary} ${result.proposal.warnings.join(" ")}`.trim());
+          }}>Analyse the reviewed text</button>
         </section>
         <section className="card">
           <h3>Reply</h3>

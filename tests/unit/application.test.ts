@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { buildAnswerSheet, buildCalendar, buildReplyPdf } from "../../lib/app/exports";
 import { plateVerdict } from "../../lib/app/plates";
 import { WRONG_PLATE_TEXT } from "../../lib/app/seed";
-import { applyEvent, approveExport, attachFile, caseFromReviewedText, changeCity, childCase, createSnapshot, linkChild, setReply } from "../../lib/app/state";
+import { SHIELD_SAMPLES } from "../../lib/shield/findings";
+import { applyEvent, approveExport, attachFile, caseFromReviewedText, changeCity, childCase, createSnapshot, linkChild, setAlcohol, setReply } from "../../lib/app/state";
 
 describe("application case flows", () => {
   it("keeps a saved case across a snapshot reload", () => {
@@ -61,6 +62,23 @@ describe("application case flows", () => {
     expect(calendar.value).not.toContain("P-1042");
     const edited = setReply(snapshot, "permit", "Changed", "Telefon");
     expect(edited.cases.find((item) => item.id === "permit")?.approval).toBeNull();
+  });
+
+  it("pauses a lookalike letter through Shield and keeps the deadline", () => {
+    const created = caseFromReviewedText(SHIELD_SAMPLES.lookalike, "scan");
+    expect(created.shieldPaused).toBe(true);
+    expect(created.date).toBe("2027-01-20");
+    expect(created.findings.some((finding) => finding.necessity === "unsafe")).toBe(true);
+    expect(created.verificationDraft ?? "").not.toContain("tk-secure-login.example");
+    expect(created.activity.some((item) => item.kind === "fixture" && item.label.includes("Fixture — not live model output"))).toBe(false);
+  });
+
+  it("recomputes the company plan when alcohol is answered no", () => {
+    const created = caseFromReviewedText("I want to open a café in Berlin", "describe");
+    expect(created.kind).toBe("formation");
+    expect(created.steps.some((step) => step.id === "alcohol-licence" && step.bucket !== "not-applicable")).toBe(true);
+    const updated = setAlcohol({ ...createSnapshot(), cases: [created] }, created.id, "no");
+    expect(updated.cases.find((item) => item.id === created.id)?.steps.find((step) => step.id === "alcohol-licence")?.bucket).toBe("not-applicable");
   });
 
   it("does not apply the same event twice", () => {

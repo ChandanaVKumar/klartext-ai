@@ -1,3 +1,5 @@
+import { CaseAgent } from "../agent";
+
 export type PlateVerdict = "match" | "mismatch" | "unknown";
 
 export function normalizePlate(value: string): string {
@@ -15,9 +17,13 @@ export function platesIn(text: string): string[] {
   return [...new Set([...text.matchAll(PLATE)].map((match) => normalizePlate(match[1])))];
 }
 
-/** Application gate for an attachment. Builder B's CaseAgent.verify should replace the verdict when wired. */
+/** Attachment gate. CaseAgent.verify is the shared reader; the local pattern is the labeled fallback. */
 export function plateVerdict(text: string, expected?: string): PlateVerdict {
-  const found = platesIn(text);
-  if (!expected || found.length !== 1) return "unknown";
-  return found[0] === normalizePlate(expected) ? "match" : "mismatch";
+  try {
+    return CaseAgent.verify(text, expected);
+  } catch {
+    const found = platesIn(text);
+    if (!expected || found.length !== 1) return "unknown";
+    return found[0] === normalizePlate(expected) ? "match" : "mismatch";
+  }
 }
