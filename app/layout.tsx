@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
-import { DM_Sans, Newsreader } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
-const sans = DM_Sans({ subsets: ["latin", "latin-ext"], variable: "--font-sans" });
-const serif = Newsreader({ subsets: ["latin", "latin-ext"], variable: "--font-serif" });
+const sans = Geist({ subsets: ["latin", "latin-ext"], variable: "--font-sans" });
+const mono = Geist_Mono({ subsets: ["latin", "latin-ext"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "Amtly",
-  description: "A paperwork workspace for German administrative cases.",
+  title: "Klartext",
+  description: "German paperwork, handled by Klara, your agent.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body className={`${sans.variable} ${serif.variable}`}>{children}</body>
+      <body className={`${sans.variable} ${mono.variable}`}>{children}</body>
     </html>
   );
 }

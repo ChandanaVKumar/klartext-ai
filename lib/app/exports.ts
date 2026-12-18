@@ -5,7 +5,7 @@ export async function buildReplyPdf(body: string, name: string, sample?: boolean
   const doc = await PDFDocument.create();
   const page = doc.addPage([595, 842]);
   const font = await doc.embedFont(StandardFonts.Helvetica);
-  page.drawText(sample ? "SAMPLE EXPORT" : "Amtly reply", { x: 48, y: 790, size: 11, font, color: rgb(0.14, 0.33, 0.86) });
+  page.drawText(sample ? "SAMPLE EXPORT" : "Klartext reply", { x: 48, y: 790, size: 11, font, color: rgb(0.14, 0.33, 0.86) });
   body.split("\n").forEach((line, index) => {
     page.drawText(line.slice(0, 90), { x: 48, y: 750 - index * 16, size: 11, font, color: rgb(0.09, 0.14, 0.24) });
   });
