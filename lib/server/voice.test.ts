@@ -10,8 +10,6 @@ import {
   voiceStatus,
 } from "./voice";
 
-const TOKEN_HEADER = "x-amtly-voice-token";
-
 afterEach(() => {
   resetPairings();
   delete process.env.MAZED_CALLBACK_TOKEN;
@@ -53,7 +51,7 @@ describe("voice pairing", () => {
     const status = voiceStatus();
     expect(status.live).toBe(false);
     expect(status.mode).toBe("simulated");
-    expect(status.configured).toBe(true);
+    expect(status.configured).toBe(false);
     expect(status.verified).toBe(false);
     expect(JSON.stringify(status)).not.toContain("sentinel");
     const http = await GET();
@@ -67,32 +65,16 @@ describe("voice pairing", () => {
     expect(started.caseId).toBe("case-berlin");
   });
 
-  it("accepts one worker answer for the bound case and revision", async () => {
+  it("simulates one worker answer for the bound case and revision", async () => {
     process.env.MAZED_CALLBACK_TOKEN = "callback-secret";
     const started = await pair();
-    const context = await callback(new Request("http://127.0.0.1:3271/api/voice/callback", {
-      method: "POST",
-      headers: { [TOKEN_HEADER]: "callback-secret", "content-type": "application/json" },
-      body: JSON.stringify({ action: "context", code: started.code, token: started.token }),
-    }));
-    const question = await context.json();
+    const question = readWorkerContext(started.code);
     expect(question).toMatchObject({ fieldKey: "municipality", choices: ["Berlin", "Hamburg"], caseId: "case-berlin", revision: 3 });
-    expect(question.token).toBeUndefined();
+    expect(question).not.toHaveProperty("token");
 
-    const saved = await callback(new Request("http://127.0.0.1:3271/api/voice/callback", {
-      method: "POST",
-      headers: { [TOKEN_HEADER]: "callback-secret", "content-type": "application/json" },
-      body: JSON.stringify({ action: "answer", code: started.code, answer: "Hamburg" }),
-    }));
-    expect(saved.status).toBe(200);
-    expect(await saved.json()).toMatchObject({ ok: true, answer: "Hamburg", caseId: "case-berlin", revision: 3 });
-
-    const again = await callback(new Request("http://127.0.0.1:3271/api/voice/callback", {
-      method: "POST",
-      headers: { [TOKEN_HEADER]: "callback-secret", "content-type": "application/json" },
-      body: JSON.stringify({ action: "answer", code: started.code, answer: "Berlin" }),
-    }));
-    expect(again.status).toBe(409);
+    expect(acceptWorkerAnswer({ code: started.code, answer: "Hamburg" }))
+      .toMatchObject({ ok: true, answer: "Hamburg", caseId: "case-berlin", revision: 3 });
+    expect(acceptWorkerAnswer({ code: started.code, answer: "Berlin" })).toMatchObject({ error: "duplicate" });
     const poll = await POST(browser({ action: "poll", code: started.code, token: started.token, revision: 3 }));
     const body = await poll.json();
     expect(body.pairing.answer).toBe("Hamburg");
@@ -105,15 +87,12 @@ describe("voice pairing", () => {
     expect((await secondAck.json()).error).toBe("duplicate");
   });
 
-  it("rejects a bad callback header, expiry, cancellation, the wrong case, and a stale revision", async () => {
+  it("blocks external callbacks and checks expiry, cancellation, case and revision locally", async () => {
     process.env.MAZED_CALLBACK_TOKEN = "callback-secret";
     const started = await pair(4);
-    const wrong = await callback(new Request("http://127.0.0.1:3271/api/voice/callback", {
-      method: "POST",
-      headers: { [TOKEN_HEADER]: "nope", "content-type": "application/json" },
-      body: JSON.stringify({ code: started.code, answer: "Hamburg", token: started.token }),
-    }));
-    expect(wrong.status).toBe(401);
+    const denied = await callback();
+    expect(denied.status).toBe(403);
+    expect(await denied.text()).not.toContain(started.code);
 
     const wrongBrowser = await POST(browser({ action: "poll", code: started.code, token: "other-token" }));
     expect((await wrongBrowser.json()).error).toBe("wrong-token");

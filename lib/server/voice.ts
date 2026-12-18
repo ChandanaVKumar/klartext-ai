@@ -22,7 +22,6 @@ export interface Pairing {
 
 const pairings = new Map<string, Pairing>();
 const PAIRING_TTL_MS = 10 * 60_000;
-const ROOM_ENV = ["MAZED_API_KEY", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET"] as const;
 
 let nowFn = () => Date.now();
 
@@ -42,27 +41,16 @@ function cleanup() {
   }
 }
 
-function envSet(name: string) {
-  const value = process.env[name];
-  return typeof value === "string" && value.trim().length > 0;
-}
-
 export function voiceStatus() {
-  const missing = ROOM_ENV.filter((name) => !envSet(name));
-  const configured = missing.length === 0;
-  const callback = envSet("MAZED_CALLBACK_TOKEN");
   return {
     live: false,
     mode: "simulated" as const,
-    configured,
+    configured: false,
     verified: false,
     provider: "percept-1" as const,
     transport: "livekit" as const,
-    callback,
-    missing,
-    reason: configured
-      ? "Percept-1 uses a local LiveKit worker. This server has not verified a room, so browser pairing stays simulated and no call URL is offered."
-      : `Simulated pairing only. Missing ${missing.join(", ")}.`,
+    callback: false,
+    reason: "Private workspace. Guided text keeps your answers away from voice models.",
   };
 }
 

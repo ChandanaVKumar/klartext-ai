@@ -1,6 +1,6 @@
 import type { ActivityTrace, Finding } from "../domain";
 import { makeId, stamp } from "../ids";
-import { readLetter } from "../letter";
+import { explicitDeadline, readLetter } from "../letter";
 import { ISSUERS, extractDestinations, issuerForText, judgeHost, type HostJudgement } from "./issuers";
 
 export interface ShieldResult {
@@ -165,7 +165,7 @@ export function interveneLetter(text: string, office?: string): LetterInterventi
   const issuer = issuerForText(text, office ?? reading.office);
   return {
     ...shield,
-    deadline: reading.dates[0],
+    deadline: explicitDeadline(text),
     contactRoute: issuer?.contactRoute ?? "https://verwaltung.bund.de/",
     replyAllowed: !shield.paused,
     uncertainties: reading.uncertainties,

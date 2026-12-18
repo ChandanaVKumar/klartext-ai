@@ -50,6 +50,12 @@ function quoteAround(text: string, index: number, length: number): string {
   return text.slice(start, end).replace(/\s+/g, " ").trim();
 }
 
+export function explicitDeadline(text: string): string | undefined {
+  const pattern = /(?:\bfrist\s*:\s*|\bbis(?: zum)?\s+|\bspätestens am\s+)(\d{1,2}\.\d{1,2}\.\d{4})\b/gi;
+  const dates = new Set([...text.matchAll(pattern)].map((match) => parseGermanDate(match[1])).filter(Boolean));
+  return dates.size === 1 ? [...dates][0] : undefined;
+}
+
 export function readLetter(text: string): LetterRead {
   const uncertainties: string[] = [];
   const snippets: LetterRead["snippets"] = [];

@@ -1,8 +1,11 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ALLOWED_MODELS, WorkflowError, type WorkflowProposal, type WorkflowRequest } from "../workflows/contracts";
+import { ALLOWED_MODELS, WorkflowError, type WorkflowProposal } from "../workflows/contracts";
 import { ROLE_INSTRUCTIONS, LIMITS } from "../workflows/roles";
+import { privateAnalysisText, type PrivateAnalysisInput } from "../workflows/demo-input";
+
+let liveDemoStarted = false;
 
 export interface ProviderStatus {
   configured: boolean;
@@ -14,24 +17,28 @@ export interface ProviderStatus {
 
 export function providerStatus(): ProviderStatus {
   const key = process.env.GROK_BUILD_API_KEY || process.env.CURSOR_API_KEY;
+  const enabled = process.env.AMTLY_ENABLE_PRIVATE_GROK === "1" && Boolean(key);
   const model = ALLOWED_MODELS[0];
   return {
-    configured: Boolean(key),
+    configured: enabled,
     model,
     sdk: "@cursor/sdk",
-    mode: key ? "live" : "fixture",
-    reason: key ? undefined : "GROK_BUILD_API_KEY or CURSOR_API_KEY is not set. Fixture mode stays available.",
+    mode: enabled ? "live" : "fixture",
+    reason: enabled ? undefined : "Live analysis is disabled. Local document handling stays available.",
   };
 }
 
-export async function runGrokBuild(request: WorkflowRequest, signal: AbortSignal): Promise<WorkflowProposal> {
+export async function runGrokBuild(input: PrivateAnalysisInput, signal: AbortSignal): Promise<WorkflowProposal> {
   const status = providerStatus();
   if (!status.configured) throw new WorkflowError(status.reason ?? "Unapproved provider.", "unapproved");
   const model = process.env.GROK_BUILD_MODEL || status.model;
   if (!ALLOWED_MODELS.includes(model as (typeof ALLOWED_MODELS)[number])) {
     throw new WorkflowError(`Model ${model} is not on the allowlist.`, "unapproved");
   }
-  const role = request.role ?? (request.operation === "plan" ? "planner" : request.operation === "review" ? "reviewer" : "analyst");
+  if (signal.aborted) throw new WorkflowError("Cancelled.", "cancelled");
+  const sanitized = privateAnalysisText(input);
+  if (liveDemoStarted) throw new WorkflowError("One live analysis per server start.", "budget");
+  liveDemoStarted = true;
   const workspace = await mkdtemp(path.join(tmpdir(), "amtly-grok-"));
   const started = Date.now();
   try {
@@ -43,29 +50,21 @@ export async function runGrokBuild(request: WorkflowRequest, signal: AbortSignal
       local: { cwd: workspace, settingSources: [] },
     });
     try {
+      if (signal.aborted) throw new WorkflowError("Cancelled.", "cancelled");
       const prompt = [
-        ROLE_INSTRUCTIONS[role],
-        "Respond with one JSON object only. No markdown.",
-        `Operation: ${request.operation}`,
-        `Goal: ${request.goal ?? ""}`,
-        `Excerpt: ${request.excerpt ?? ""}`,
+        ROLE_INSTRUCTIONS.analyst,
+        "You have only broad categories; the original letter stays on the user’s device. Give a cautious explanation and next step. Do not invent dates, exact requests, quotes, sources or links. Respond with a JSON object.",
+        sanitized,
       ].join("\n\n");
-      const image = request.image && request.mimeType
-        ? {
-            text: prompt,
-            images: [
-              {
-                data: request.image.replace(/^data:[^;]+;base64,/, ""),
-                mimeType: request.mimeType,
-              },
-            ],
-          }
-        : { text: prompt };
-      const run = await agent.send(image, {
-        limits: { maxSteps: 2, maxOutputTokens: 1500 },
+      const run = await agent.send({ text: prompt }, {
+        limits: { maxSteps: 1, maxOutputTokens: 700 },
         outputSchema: PROPOSAL_OUTPUT_SCHEMA,
       });
-      const result = await run.wait();
+      const cancel = () => { void run.cancel().catch(() => {}); };
+      signal.addEventListener("abort", cancel, { once: true });
+      if (signal.aborted) cancel();
+      const result = await run.wait().finally(() => signal.removeEventListener("abort", cancel));
+      if (result.status !== "finished") throw new WorkflowError("Analysis did not finish.", "unapproved");
       if (signal.aborted) throw new WorkflowError("Cancelled.", "cancelled");
       const text = typeof result.result === "string" ? result.result : JSON.stringify(result.result ?? "");
       const structured =
@@ -74,11 +73,8 @@ export async function runGrokBuild(request: WorkflowRequest, signal: AbortSignal
           : undefined;
       const json = structured ?? extractJson(text.slice(0, LIMITS.maxOutputChars));
       return {
-        sourceIds: asStrings(json.sourceIds),
-        quotes: Array.isArray(json.quotes) ? json.quotes.map((item) => ({
-          quote: String((item as { quote?: string }).quote ?? ""),
-          sourceId: String((item as { sourceId?: string }).sourceId ?? "letter:page-1"),
-        })) : [],
+        sourceIds: [],
+        quotes: [],
         tasks: [],
         missingFacts: asStrings(json.missingFacts),
         warnings: asStrings(json.warnings),

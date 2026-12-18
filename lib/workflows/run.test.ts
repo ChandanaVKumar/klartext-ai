@@ -140,6 +140,6 @@ describe("workflow boundary", () => {
       return;
     }
     expect(status.mode).toBe("fixture");
-    await expect(runGrokBuild(request(), new AbortController().signal)).rejects.toMatchObject({ code: "unapproved" });
+    await expect(runGrokBuild({ sender: "unknown", intent: "unclear", documents: [], deadline: "none found", verifySender: false }, new AbortController().signal)).rejects.toMatchObject({ code: "unapproved" });
   });
 });

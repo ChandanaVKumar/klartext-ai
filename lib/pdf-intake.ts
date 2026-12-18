@@ -3,48 +3,52 @@
 export interface ExtractedPage {
   page: number;
   text: string;
-  source: "selectable" | "pending";
-  image?: string;
+  source: "selectable" | "pending" | "manual";
 }
 
-export async function extractPdf(data: ArrayBuffer, onProgress?: (page: number, total: number) => void): Promise<ExtractedPage[]> {
+const MAX_BYTES = 32 * 1024 * 1024;
+
+export async function extractPdf(data: ArrayBuffer): Promise<ExtractedPage[]> {
   const pdfjs = await import("pdfjs-dist");
   pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+  const loading = pdfjs.getDocument({
+    data, useSystemFonts: true, enableXfa: false,
+  });
   try {
-    const doc = await pdfjs.getDocument({ data }).promise;
-    if (doc.numPages > 80) throw new Error("This PDF has more than 80 pages.");
+    const doc = await loading.promise;
+    if (doc.numPages > 80) throw new Error("Split PDFs longer than 80 pages.");
     const pages: ExtractedPage[] = [];
-    for (let index = 1; index <= doc.numPages; index += 1) {
+    for (let index = 1; index <= doc.numPages; index++) {
       const page = await doc.getPage(index);
-      const content = await page.getTextContent();
-      const text = content.items
-        .map((item) => ("str" in item ? item.str : ""))
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim();
-      let image: string | undefined;
-      const sparse = text.length < 40;
-      if (sparse) {
-        const viewport = page.getViewport({ scale: 1.2 });
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.min(viewport.width, 1400);
-        canvas.height = Math.min(viewport.height, 1800);
-        const context = canvas.getContext("2d");
-        if (context) {
-          await page.render({ canvasContext: context, viewport, canvas }).promise;
-          image = canvas.toDataURL("image/jpeg", 0.7);
-        }
+      try {
+        const content = await page.getTextContent();
+        const text = content.items.map((item) =>
+          "str" in item ? item.str + (item.hasEOL ? "\n" : " ") : "",
+        ).join("").trim();
+        pages.push({ page: index, text, source: text ? "selectable" : "pending" });
+      } finally {
+        page.cleanup();
       }
-      pages.push({ page: index, text, source: sparse ? "pending" : "selectable", image });
-      onProgress?.(index, doc.numPages);
     }
     return pages;
   } catch (error) {
-    const name = error instanceof Error ? error.name : "";
-    const message = error instanceof Error ? error.message : "";
-    if (name === "PasswordException" || /password/i.test(message)) {
-      throw new Error("This PDF is locked. Unlock it and upload the file again.");
+    if (error instanceof Error && error.name === "PasswordException") {
+      throw new Error("This PDF is locked. Use an unlocked copy.");
     }
     throw error;
+  } finally {
+    await loading.destroy();
   }
+}
+
+export async function readLocalDocument(file: File): Promise<ExtractedPage[]> {
+  if (file.size > MAX_BYTES) throw new Error("Choose a file up to 32 MB.");
+  if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+    return extractPdf(await file.arrayBuffer());
+  }
+  if (file.type.startsWith("image/")) return [{ page: 1, text: "", source: "pending" }];
+  if (file.type === "text/plain" || /\.txt$/i.test(file.name)) {
+    return [{ page: 1, text: (await file.text()).trim(), source: "manual" }];
+  }
+  throw new Error("Choose a PDF, image, or text file.");
 }

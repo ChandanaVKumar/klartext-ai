@@ -1,5 +1,5 @@
 import type { CaseFile, CaseRecord, CaseStatus, ContactPreference, Receipt, Snapshot } from "../domain";
-import { CaseAgent } from "../agent";
+import { CaseAgent, type AgentStartInput } from "../agent";
 import { makeId, stamp } from "../ids";
 import { makeGuidedCase } from "../intake";
 import { recomputeFormation } from "../procedures/graph";
@@ -128,6 +128,9 @@ export function attachFile(snapshot: Snapshot, id: string, file: CaseFile): { sn
   const record = snapshot.cases.find((item) => item.id === id);
   if (!record) return { snapshot, error: "Case not found." };
   const verdict = plateVerdict(file.text, record.plate);
+  if (record.plate && verdict === "unknown") {
+    return { snapshot, error: "The attachment needs a readable, matching vehicle plate before it can be added." };
+  }
   if (verdict === "mismatch") {
     return { snapshot, error: `${file.name} does not match ${record.plate}. It was not attached.` };
   }
@@ -148,7 +151,7 @@ export function setReply(snapshot: Snapshot, id: string, reply: string, contact?
 }
 
 export function approveExport(snapshot: Snapshot, id: string, name: string): Snapshot {
-  return update(snapshot, id, (record) => ({
+  return update(snapshot, id, (record) => record.shieldPaused || record.stale || !name.trim() ? record : ({
     ...record,
     revision: record.revision + 1,
     updatedAt: stamp(),
@@ -211,14 +214,14 @@ export function restoreSeed(snapshot: Snapshot): Snapshot {
 
 const GUIDED_KINDS = new Set<GoalMatch["kind"]>(["move", "passport", "birth", "vehicle", "wohngeld"]);
 
-export function caseFromReviewedText(text: string, entry: string): CaseRecord {
+export function caseFromReviewedText(text: string, entry: string, pages?: AgentStartInput["pages"]): CaseRecord {
   const normalized = entry === "scan" || entry === "describe" || entry === "call" || entry === "sample" ? entry : "describe";
   try {
     const goal = matchGoal(text);
-    if (GUIDED_KINDS.has(goal.kind)) {
+    if ((normalized === "describe" || normalized === "call") && GUIDED_KINDS.has(goal.kind)) {
       return { ...makeGuidedCase(goal, text), entryType: normalized };
     }
-    return CaseAgent.start({ text, entry: normalized });
+    return CaseAgent.start({ text, entry: normalized, pages });
   } catch {
     return fixtureCase(text, normalized);
   }

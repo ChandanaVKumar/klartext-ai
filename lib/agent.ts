@@ -1,5 +1,5 @@
 import type { CaseFile, CaseRecord, ContactPreference } from "./domain";
-import { extractPlates, normalizePlate, quoteExists, readLetter, translateLetterFixture } from "./letter";
+import { explicitDeadline, extractPlates, normalizePlate, quoteExists, readLetter, translateLetterFixture } from "./letter";
 import { makeId, stamp } from "./ids";
 import { buildShield } from "./shield/findings";
 import { planFromText } from "./procedures/graph";
@@ -18,7 +18,7 @@ export const CaseAgent = {
   start(input: AgentStartInput): CaseRecord {
     const text = input.text.trim();
     const reading = readLetter(text);
-    const formation = planFromText(text);
+    const formation = input.entry === "describe" || input.entry === "call" ? planFromText(text) : undefined;
     const now = stamp();
     const id = makeId(input.demo ? "demo" : "case");
     const shield = buildShield({ text, office: reading.office });
@@ -75,7 +75,7 @@ export const CaseAgent = {
       })),
       completedStepIds: [],
       files: [],
-      date: reading.dates[0],
+      date: explicitDeadline(text),
       entryType: input.entry,
       reference: reading.reference,
       plate: reading.plateCandidates.length === 1 ? reading.plateCandidates[0] : undefined,

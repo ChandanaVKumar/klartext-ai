@@ -8,7 +8,9 @@ import { formatDayMonth } from "@/lib/ids";
 import { PERMIT_LETTER } from "@/lib/app/seed";
 import { loadSnapshot, saveSnapshot } from "@/lib/app/persist";
 import { caseFromReviewedText, childCase, deleteCase, linkChild, restoreSeed, searchCases, setStatus } from "@/lib/app/state";
-import { fetchCatalogue, startVoicePairing } from "@/lib/app/remote";
+import { voiceAvailability } from "@/lib/app/remote";
+import { searchServices } from "@/lib/service";
+import { readLocalDocument, type ExtractedPage } from "@/lib/pdf-intake";
 import { BerlinArt, Mark } from "./Artwork";
 import { CaseView } from "./CaseView";
 
@@ -22,9 +24,11 @@ export function Workspace() {
   const [status, setFilter] = useState("all");
   const [dialog, setDialog] = useState<"scan" | "task" | "call" | "settings" | "deadlines" | null>(null);
   const [draft, setDraft] = useState("");
-  const [pages, setPages] = useState<{ page: number; text: string; source: string }[]>([]);
+  const [pages, setPages] = useState<ExtractedPage[]>([]);
+  const [reading, setReading] = useState(false);
+  const [intakeError, setIntakeError] = useState("");
+  const intakeVersion = useRef(0);
   const [voiceNote, setVoiceNote] = useState("");
-  const [callUrl, setCallUrl] = useState<string | undefined>();
   const [catalogueQuery, setCatalogueQuery] = useState("residence");
   const [catalogueHits, setCatalogueHits] = useState<{ id: string; titleDe: string; titleEn: string; mode: string }[]>([]);
   const queue = useRef(Promise.resolve());
@@ -43,7 +47,7 @@ export function Workspace() {
 
   async function commit(next: Snapshot) {
     setSnapshot(next);
-    queue.current = queue.current.then(() => saveSnapshot(next));
+    queue.current = queue.current.catch(() => {}).then(() => saveSnapshot(next));
     await queue.current;
   }
 
@@ -57,7 +61,9 @@ export function Workspace() {
   const documents = current.cases.flatMap((item) => item.files.map((file) => ({ ...file, caseTitle: item.title, caseId: item.id })));
 
   async function createFromText(entry: string) {
-    const record = caseFromReviewedText(draft, entry);
+    const extracted = pages.map((page) => page.text).filter(Boolean).join("\n\n");
+    const reviewedPages = entry === "scan" && draft === extracted ? pages : undefined;
+    const record = caseFromReviewedText(draft, entry, reviewedPages);
     await commit({ ...current, cases: [record, ...current.cases] });
     setDialog(null);
     setOpenId(record.id);
@@ -91,7 +97,7 @@ export function Workspace() {
                 <h1>{hello}, {current.settings.displayName}<span className="dot">.</span></h1>
                 <p className="lede">What would you like to take care of today?</p>
                 <div className="hero-actions">
-                  <button className="btn-primary" type="button" onClick={() => { setDraft(""); setPages([]); setDialog("scan"); }}>Scan a letter</button>
+                  <button className="btn-primary" type="button" onClick={() => { intakeVersion.current++; setReading(false); setIntakeError(""); setDraft(""); setPages([]); setDialog("scan"); }}>Scan a letter</button>
                   <button className="btn-secondary" type="button" onClick={() => { setDraft(""); setDialog("task"); }}>Describe a task</button>
                   <button className="btn-secondary" type="button" onClick={() => { setVoiceNote(""); setDialog("call"); }}>Call Amtly</button>
                 </div>
@@ -160,7 +166,7 @@ export function Workspace() {
             {documents.map((file) => <p key={file.id}>{file.role}: {file.name} · {file.caseTitle}</p>)}
           </section>
         )}
-        {selected && <CaseView record={selected} snapshot={current} commit={commit} open={setOpenId} />}
+        {selected && <CaseView key={selected.id} record={selected} snapshot={current} commit={commit} open={setOpenId} />}
       </main>
       <nav className="bottom-nav" aria-label="Primary mobile">
         <button type="button" className={view === "overview" ? "active" : ""} onClick={() => { setView("overview"); setOpenId(null); }}>Overview</button>
@@ -169,24 +175,42 @@ export function Workspace() {
       </nav>
       <dialog ref={dialogRef} onClose={() => setDialog(null)} onCancel={() => setDialog(null)}>
         {dialog === "scan" && (
-          <form className="stack" onSubmit={(event) => { event.preventDefault(); void createFromText("scan"); }}>
+          <form className="stack" onSubmit={(event) => { event.preventDefault(); if (!reading) void createFromText("scan"); }}>
             <h2>Scan a letter</h2>
-            <p>Review the extracted text before saving. Image OCR stays pending until feature/intelligence accepts a consented page.</p>
-            <label className="drop">Drop a text file or paste the letter
-              <input type="file" accept="image/*,.pdf,.txt" onChange={async (event) => {
+            <p>PDF text is extracted on this device. For photographed or scanned pages, type or paste the relevant text before saving.</p>
+            <label className="drop">Choose a PDF, image or text file
+              <input type="file" accept="image/*,.pdf,.txt" disabled={reading} onChange={async (event) => {
                 const file = event.target.files?.[0];
                 if (!file) return;
-                if (file.size > 32 * 1024 * 1024) { setDraft("This file is larger than 32 MB."); return; }
-                const text = await file.text();
-                setPages([{ page: 1, text, source: file.type === "application/pdf" ? "pending" : "manual" }]);
-                setDraft(text);
+                const version = ++intakeVersion.current;
+                setReading(true);
+                setIntakeError("");
+                setDraft("");
+                setPages([]);
+                try {
+                  const extracted = await readLocalDocument(file);
+                  if (version !== intakeVersion.current) return;
+                  setPages(extracted);
+                  setDraft(extracted.map((page) => page.text).filter(Boolean).join("\n\n"));
+                  if (extracted.some((page) => page.source === "pending")) {
+                    setIntakeError("Some pages have no selectable text. Add their text manually.");
+                  }
+                } catch (error) {
+                  if (version === intakeVersion.current) {
+                    setIntakeError(error instanceof Error ? error.message : "Could not read the file.");
+                  }
+                } finally {
+                  if (version === intakeVersion.current) setReading(false);
+                }
               }} />
             </label>
+            {reading && <p role="status">Reading locally…</p>}
+            {intakeError && <p role="alert">{intakeError}</p>}
             {pages.map((page) => <p key={page.page} className="page-label">Page {page.page}: {page.source}</p>)}
-            <textarea aria-label="Extracted text" rows={8} value={draft} onChange={(event) => setDraft(event.target.value)} required />
+            <textarea aria-label="Extracted text" disabled={reading} rows={8} value={draft} onChange={(event) => setDraft(event.target.value)} required />
             <div className="row">
-              <button className="btn-quiet" type="button" onClick={() => { setDraft(PERMIT_LETTER); setPages([{ page: 1, text: PERMIT_LETTER, source: "selectable" }]); }}>Use the fictional permit letter</button>
-              <button className="btn-primary" type="submit">Save case</button>
+              <button className="btn-quiet" type="button" disabled={reading} onClick={() => { setIntakeError(""); setDraft(PERMIT_LETTER); setPages([{ page: 1, text: PERMIT_LETTER, source: "selectable" }]); }}>Use the fictional permit letter</button>
+              <button className="btn-primary" type="submit" disabled={reading}>Save case</button>
             </div>
           </form>
         )}
@@ -197,9 +221,8 @@ export function Workspace() {
             <label className="field">Catalogue
               <input aria-label="Search services" value={catalogueQuery} onChange={(event) => setCatalogueQuery(event.target.value)} />
             </label>
-            <button className="btn-quiet" type="button" onClick={async () => {
-              const result = await fetchCatalogue(catalogueQuery);
-              setCatalogueHits(result.services.map((item) => ({ ...item, mode: result.mode })));
+            <button className="btn-quiet" type="button" onClick={() => {
+              setCatalogueHits(searchServices(catalogueQuery).map((item) => ({ ...item, mode: "local index" })));
             }}>Search the catalogue</button>
             {catalogueHits.map((item) => (
               <button key={item.id} className="btn-quiet" type="button" onClick={() => setDraft(item.titleEn)}>
@@ -219,22 +242,21 @@ export function Workspace() {
         {dialog === "call" && (
           <div className="stack">
             <h2>Call Amtly</h2>
-            <p className="mode-fixture">Local guided fallback. A hosted call opens only if you use the link, and only when Mazed reports a live URL.</p>
+            <p className="mode-fixture">Choose a guided task to continue in text. Amtly currently keeps microphone access disabled.</p>
             {["I am moving to Berlin", "Renew my German passport in Dresden", "I need a birth certificate", "Wohngeld change"].map((choice) => (
               <button key={choice} className="btn-quiet" type="button" onClick={() => { setDraft(choice); setDialog("task"); }}>{choice}</button>
             ))}
             <button className="btn-primary" type="button" onClick={async () => {
-              const availability = await startVoicePairing(draft || "I am moving to Berlin");
-              setCallUrl(availability.callUrl);
-              setVoiceNote(`${availability.mode}: ${availability.reason}`);
-            }}>Check pairing status</button>
-            {voiceNote && <p>{voiceNote}</p>}
-            {callUrl && <a href={callUrl} target="_blank" rel="noreferrer">Open hosted call</a>}
+              const availability = await voiceAvailability();
+              setVoiceNote(availability.reason);
+            }}>Check voice status</button>
+            {voiceNote && <p role="status">{voiceNote}</p>}
           </div>
         )}
         {dialog === "settings" && (
           <form className="stack" onSubmit={(event) => { event.preventDefault(); setDialog(null); }}>
             <h2>Settings</h2>
+            <p>Cases are saved in this browser profile. Use fictional data in the shared demo. Delete a case to remove its saved content.</p>
             <label className="field">Display name
               <input value={current.settings.displayName} onChange={(event) => commit({ ...current, settings: { ...current.settings, displayName: event.target.value } })} />
             </label>

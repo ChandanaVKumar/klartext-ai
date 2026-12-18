@@ -35,21 +35,23 @@ export function compareFollowUp(record: CaseRecord, followUpText: string): Follo
   const confirmed = record.receipts.filter((item) => item.confirmation === "confirmed");
   const reasons: string[] = [];
   if (!confirmed.length) reasons.push("No confirmed receipt is linked.");
-  const referenceOk = follow.reference && confirmed.some((item) => item.caseReference === follow.reference);
-  if (follow.reference && !referenceOk) reasons.push("The follow-up reference does not match a confirmed receipt.");
   if (!follow.reference) reasons.push("The follow-up has no reference to compare.");
+  const byReference = follow.reference
+    ? confirmed.filter((item) => item.caseReference === follow.reference)
+    : [];
+  if (follow.reference && !byReference.length) reasons.push("The follow-up reference does not match a confirmed receipt.");
   const requestedPeriod = followUpText.match(/Zeitraum:\s*([^\n]+)/i)?.[1]?.trim();
-  const periodMismatch = confirmed.filter((item) => requestedPeriod && item.period && item.period !== requestedPeriod);
-  if (periodMismatch.length) reasons.push("An attachment period does not match the follow-up.");
-  const names = new Set(confirmed.flatMap((item) => item.listedFiles));
+  const receipt = byReference.find((item) => !requestedPeriod || item.period === requestedPeriod);
+  if (byReference.length && !receipt) reasons.push("The requested period is not confirmed by the matching receipt.");
+  const names = new Set(receipt?.listedFiles ?? []);
   const reusable = record.files.filter((file) => names.has(file.name) && file.reviewed !== false).map((file) => file.name);
-  const matched = referenceOk && reasons.length === 0;
+  const matched = Boolean(receipt) && reasons.length === 0;
   const explicitClose = /hiermit abgeschlossen|vorgang abgeschlossen|keine weiteren unterlagen/i.test(followUpText);
   const draft = matched
     ? [
         "Sehr geehrte Damen und Herren,",
         "",
-        `zu dem bestätigten Eingang ${confirmed[0]?.caseReference ?? ""} vom ${confirmed[0]?.timestamp ?? "dem gespeicherten Zeitpunkt"} liegen die dort genannten Unterlagen bereits vor.`,
+        `zu dem bestätigten Eingang ${receipt?.caseReference ?? ""} vom ${receipt?.timestamp ?? "dem gespeicherten Zeitpunkt"} liegen die dort genannten Unterlagen bereits vor.`,
         reusable.length ? `Erneut beziehe ich mich auf: ${reusable.join(", ")}.` : "Weitere Anlagen füge ich erst nach Prüfung bei.",
         "",
         "Mit freundlichen Grüßen",
